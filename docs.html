@@ -44,7 +44,8 @@
             <h1 class="docs-title">Chameleon User Guide</h1>
             <p class="docs-lead">
                 Everything needed to load the benchmark into three engines and reproduce the reported
-                ES and EM scores: dataset layout, file formats, difficulty definitions, and the evaluation protocol.
+                ES and EM scores: dataset layout, file formats, difficulty definitions, the evaluation protocol,
+                and a reference LLM translator.
             </p>
         </div>
     </header>
@@ -100,24 +101,29 @@
             <section id="structure">
                 <h2>2. Dataset Structure</h2>
                 <p>
-                    The archive unpacks into one directory per split, then one directory per database.
+                    The public archive contains the train (1,000 databases) and dev (100 databases)
+                    splits; the test split is withheld. Each split contains one directory per database.
                     Each database carries three dialect-specific copies of its schema and data, plus a
                     single query file written in one source dialect.
                 </p>
 <pre><code>dataset/
-├── train/                          # 1,000 databases
-├── dev/                            # 100 databases
-└── &lt;db_name&gt;/
-    ├── schema/
-    │   ├── &lt;db_name&gt;_schema_mysql.sql
-    │   ├── &lt;db_name&gt;_schema_pg.sql
-    │   └── &lt;db_name&gt;_schema_oracle.sql
-    ├── data/
-    │   ├── &lt;db_name&gt;_data_mysql.sql
-    │   ├── &lt;db_name&gt;_data_pg.sql
-    │   └── &lt;db_name&gt;_data_oracle.sql
-    └── query/
-        └── &lt;db_name&gt;_&lt;dialect&gt;_queries.json</code></pre>
+├── train/
+│   └── &lt;db_name&gt;/
+│       ├── schema/
+│       │   ├── &lt;db_name&gt;_schema_mysql.sql
+│       │   ├── &lt;db_name&gt;_schema_pg.sql
+│       │   └── &lt;db_name&gt;_schema_oracle.sql
+│       ├── data/
+│       │   ├── &lt;db_name&gt;_data_mysql.sql
+│       │   ├── &lt;db_name&gt;_data_pg.sql
+│       │   └── &lt;db_name&gt;_data_oracle.sql
+│       └── query/
+│           └── &lt;db_name&gt;_&lt;dialect&gt;_queries.json
+└── dev/
+    └── &lt;db_name&gt;/
+        ├── schema/
+        ├── data/
+        └── query/</code></pre>
                 <p>
                     The dialect suffix in the query file name identifies the <em>source</em> dialect of that
                     database. A database is assigned a single source dialect during synthesis, so all its
@@ -172,11 +178,15 @@ INSERT INTO `submitters` (`submitter_id`, `submitter_name`, `email`) VALUES
   {
     "query_id": 1,
     "difficulty": "easy",
-    "sql": "SELECT question_id, question_text FROM research_questions WHERE is_approved = 1",
+    "sql": "SELECT \"question_id\", \"question_text\" FROM \"research_questions\" WHERE \"is_approved\" = 1",
     "database": "academic_research_and_evaluation",
     "dialect": "oracle"
   }
 ]</code></pre>
+                <p>
+                    Oracle schemas use quoted lowercase identifiers, so the example quotes table and
+                    column names.
+                </p>
                 <table class="doc-table">
                     <thead>
                         <tr><th>Field</th><th>Meaning</th></tr>
@@ -580,15 +590,6 @@ sqlplus &lt;DB_NAME&gt;/&lt;password&gt;@&lt;host&gt;:1521/XE @&lt;db_name&gt;_d
                     </li>
                 </ul>
                 <p>
-                    <strong>Result comparison is order-insensitive.</strong> The evaluator normalizes each
-                    cell value, sorts the rows of both result sets by their content, and then compares row by
-                    row. Row order therefore does not affect the verdict, and a query whose output order is
-                    not fixed by an <code>ORDER BY</code> is judged on the set of rows it returns. The
-                    comparison is conservative: if the two engines return different row sets, the query is
-                    marked as a mismatch even when the translation itself is defensible. Errors of this kind
-                    lower a system's score rather than inflate it.
-                </p>
-                <p>
                     The gap between ES and EM is informative. A query can execute successfully and still
                     return the wrong answer, for example when a function shares a name but not a meaning
                     across dialects. That gap is where dialect-specific semantic traps appear.
@@ -601,14 +602,45 @@ sqlplus &lt;DB_NAME&gt;/&lt;password&gt;@&lt;host&gt;:1521/XE @&lt;db_name&gt;_d
                     The evaluation toolkit lives in the
                     <a href="https://github.com/chameleon-bench/Chameleon-Source" target="_blank" rel="noopener">Chameleon-Source</a>
                     repository. It takes a source query file and a translated query file, both in JSON, and
-                    writes a report.
+                    writes a report. The commands below assume that <code>source/</code>, <code>dataset/</code>,
+                    and <code>result/</code> are siblings and are run from <code>source/</code>.
                 </p>
-<pre><code>python -m eval.run_eval \
-    --source-queries source_queries.json \
-    --translated-queries translated_queries.json \
-    --output eval_results.json \
+                <p>
+                    A translated file must contain exactly one database. Its file name must include the
+                    translation direction, because the evaluator infers the target dialect from the name.
+                    The <code>query_id</code> values must match the source query file.
+                </p>
+
+                <h3>9.1 Producing Translations with an LLM</h3>
+                <p>
+                    The <a href="https://github.com/chameleon-bench/Chameleon-Source/tree/main/llm_eval_example" target="_blank" rel="noopener">llm_eval_example</a>
+                    directory contains a reference translator. It reads a source query file, calls an LLM,
+                    and writes a translated query file that the evaluator can score. Fill in
+                    <code>config/llm_config.yaml</code> before running it.
+                </p>
+<pre><code>python -m llm_eval_example.run \
     --split dev \
-    --dataset-dir dataset \
+    --database &lt;db_name&gt; \
+    --direction mysql2pg \
+    --provider deepseek \
+    --model deepseek-v4-flash</code></pre>
+                <p>
+                    The command reads <code>../dataset/dev/&lt;db_name&gt;/query/&lt;db_name&gt;_mysql_queries.json</code>
+                    and writes <code>../result/translated/dev_&lt;db_name&gt;_mysql2pg_&lt;model_short&gt;_translated.json</code>.
+                    The example assumes a MySQL-assigned database; for PostgreSQL or Oracle, use the matching
+                    direction and query file. The command prints the exact output path; use it in the
+                    evaluation command below.
+                </p>
+
+                <h3>9.2 Running the Evaluator</h3>
+<pre><code>mkdir -p ../result/eval
+
+python -m eval.run_eval \
+    --source-queries ../dataset/dev/&lt;db_name&gt;/query/&lt;db_name&gt;_mysql_queries.json \
+    --translated-queries ../result/translated/dev_&lt;db_name&gt;_mysql2pg_&lt;model_short&gt;_translated.json \
+    --output ../result/eval/dev_&lt;db_name&gt;_mysql2pg_&lt;model_short&gt;_eval_results.json \
+    --split dev \
+    --dataset-dir ../dataset \
     --db-config config/database_sync.yaml \
     --workers 8 \
     --query-timeout 30</code></pre>
@@ -619,11 +651,13 @@ sqlplus &lt;DB_NAME&gt;/&lt;password&gt;@&lt;host&gt;:1521/XE @&lt;db_name&gt;_d
                     <tbody>
                         <tr><td><code>--source-queries</code></td><td>JSON array of source queries, with the fields shown in Section 3.3</td></tr>
                         <tr><td><code>--translated-queries</code></td><td>JSON array of objects with <code>query_id</code> and <code>translated_sql</code></td></tr>
+                        <tr><td><code>--output</code></td><td>Output report path</td></tr>
                         <tr><td><code>--split</code></td><td><code>train</code>, <code>dev</code>, or <code>test</code></td></tr>
                         <tr><td><code>--dataset-dir</code></td><td>Root of the unpacked dataset</td></tr>
                         <tr><td><code>--db-config</code></td><td>YAML file holding MySQL, PostgreSQL, and Oracle connection settings</td></tr>
                         <tr><td><code>--workers</code></td><td>Parallel execution workers</td></tr>
-                        <tr><td><code>--max-queries</code></td><td>Evaluate only the first N queries, useful for a quick check</td></tr>
+                        <tr><td><code>--query-timeout</code></td><td>SQL execution timeout in seconds</td></tr>
+                        <tr><td><code>--max-queries</code></td><td>Evaluate only the first N queries per database, useful for a quick check</td></tr>
                     </tbody>
                 </table>
                 <p>
