@@ -1,0 +1,1402 @@
+[
+  {
+    "db": "academic_research_and_evaluation",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 1,
+    "sql": "SELECT \"rq\".\"question_id\", \"rq\".\"question_text\", \"s\".\"submitter_name\", NVL(\"s\".\"email\", 'no-email@unknown.com') AS \"contact_email\" FROM \"research_questions\" \"rq\" JOIN \"submitters\" \"s\" ON \"rq\".\"submitter_id\" = \"s\".\"submitter_id\" WHERE \"rq\".\"is_approved\" = 1"
+  },
+  {
+    "db": "academic_research_and_evaluation",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 2,
+    "sql": "SELECT \"e\".\"evaluation_id\", \"e\".\"overall_score\", \"e\".\"comment\" FROM \"evaluations\" \"e\" ORDER BY \"e\".\"overall_score\" DESC NULLS LAST"
+  },
+  {
+    "db": "academic_research_and_evaluation",
+    "dialect": "Oracle",
+    "difficulty": "Extra",
+    "query_id": 31,
+    "sql": "WITH combined_questions AS ( SELECT \"q\".\"question_id\", \"q\".\"submitter_id\", \"q\".\"question_text\", \"q\".\"submission_date\", \"q\".\"final_score\", \"q\".\"status\", 'original' AS \"source\" FROM \"research_questions\" \"q\" WHERE \"q\".\"status\" = 'approved' UNION ALL SELECT \"qh\".\"question_id\", \"rq\".\"submitter_id\", \"qh\".\"revision_text\", \"qh\".\"revision_date\", \"rq\".\"final_score\", \"rq\".\"status\", 'revision' AS \"source\" FROM \"question_history\" \"qh\" INNER JOIN \"research_questions\" \"rq\" ON \"qh\".\"question_id\" = \"rq\".\"question_id\" WHERE \"rq\".\"status\" IN ('approved', 'pending_review') ), enriched AS ( SELECT \"cq\".\"question_id\", \"cq\".\"submitter_id\", \"cq\".\"question_text\", \"cq\".\"submission_date\", \"cq\".\"final_score\", \"cq\".\"status\", \"cq\".\"source\", LPAD(\"cq\".\"question_id\", 5, '0') AS \"padded_id\", MEDIAN(\"cq\".\"final_score\") OVER (PARTITION BY \"cq\".\"submitter_id\") AS \"submitter_median_score\", REGEXP_REPLACE(\"cq\".\"question_text\", '(transform|mitigate)', '***', 1, 1, 'i') AS \"masked_text\" FROM combined_questions \"cq\" ) SELECT \"e\".\"padded_id\", \"s\".\"submitter_name\", \"s\".\"department\", \"e\".\"masked_text\", \"e\".\"submitter_median_score\", \"e\".\"source\", TO_CHAR(\"e\".\"submission_date\", 'YYYY-MM-DD HH24:MI:SS') AS \"formatted_date\" FROM enriched \"e\" INNER JOIN \"submitters\" \"s\" ON \"e\".\"submitter_id\" = \"s\".\"submitter_id\" ORDER BY \"e\".\"submission_date\" DESC NULLS LAST"
+  },
+  {
+    "db": "agricultural_climate_impact_assessment",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 20,
+    "sql": "SELECT cz.zone_name, ad.value, ad.data_quality FROM climate_zones cz INNER JOIN agricultural_data ad ON cz.zone_id = ad.zone_id WHERE ad.data_quality > 0.9 AND EXISTS (SELECT 1 FROM agricultural_data ad2 WHERE ad2.zone_id = ad.zone_id AND ad2.value > 100) ORDER BY ad.value DESC"
+  },
+  {
+    "db": "agricultural_climate_impact_assessment",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 40,
+    "sql": "WITH project_reports AS ( SELECT rp.project_id, rp.project_name, r.created_at AS event_date, r.report_name AS event_name, 'report' AS event_type, DATE_FORMAT(r.created_at, '%W, %M %d, %Y %h:%i %p') AS formatted_date, GREATEST(r.created_at, rp.created_at, NULL) AS latest_date FROM research_projects rp INNER JOIN reports r ON rp.project_id = r.project_id ), project_shares AS ( SELECT rp.project_id, rp.project_name, ds.shared_at AS event_date, u.user_name AS event_name, 'share' AS event_type, DATE_FORMAT(ds.shared_at, '%W, %M %d, %Y %h:%i %p') AS formatted_date, GREATEST(ds.shared_at, rp.created_at, NULL) AS latest_date FROM research_projects rp INNER JOIN data_shares ds ON rp.project_id = ds.project_id INNER JOIN users u ON ds.shared_with = u.user_id ), all_events AS ( SELECT * FROM project_reports UNION ALL SELECT * FROM project_shares ), event_summary AS ( SELECT ae.project_id, ae.project_name, ae.event_type, COUNT(*) AS event_count, MIN(ae.event_date) AS first_event, MAX(ae.event_date) AS last_event, MAX(ae.latest_date) AS project_latest, RANK() OVER (PARTITION BY ae.project_id ORDER BY COUNT(*) DESC) AS type_rank FROM all_events ae GROUP BY ae.project_id, ae.project_name, ae.event_type ) SELECT es.project_name, es.event_type, es.event_count, es.first_event, es.last_event, es.project_latest, es.type_rank, CASE WHEN es.event_count > 1 THEN 'multi_event' ELSE 'single_event' END AS event_category FROM event_summary es WHERE es.type_rank <= 3 ORDER BY es.event_count DESC, es.project_name"
+  },
+  {
+    "db": "agricultural_crop_yield_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 2,
+    "sql": "SELECT CURRENT_DATE AS today, COUNT(*) AS yields_this_year FROM yields WHERE year = EXTRACT(YEAR FROM CURRENT_DATE)"
+  },
+  {
+    "db": "agricultural_crop_yield_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 30,
+    "sql": "WITH yield_analysis AS (SELECT y.yield_id, c.crop_name, ct.county_name, y.yield_ton, y.hec, y.pix, LOG(y.yield_ton) AS log_yield, GREATEST(y.yield_ton / y.hec, (SELECT AVG(y2.yield_ton / y2.hec) FROM yields y2 WHERE y2.crop_id = y.crop_id), NULL) AS effective_efficiency, a.analysis_metadata FROM yields y INNER JOIN crops c ON y.crop_id = c.crop_id INNER JOIN counties ct ON y.county_id = ct.county_id LEFT JOIN analytics a ON y.yield_id = a.yield_id WHERE y.hec > 0), ranked_data AS (SELECT crop_name, county_name, log_yield, effective_efficiency, analysis_metadata #- '{source}' AS metadata_clean, RANK() OVER (PARTITION BY crop_name ORDER BY log_yield DESC) AS rnk FROM yield_analysis) SELECT crop_name, county_name, ROUND(LN(log_yield)::numeric, 4) AS log_base_e, effective_efficiency, CASE WHEN effective_efficiency IS NULL THEN 1 ELSE 0 END AS null_flag, metadata_clean FROM ranked_data WHERE rnk <= 3 ORDER BY crop_name, rnk"
+  },
+  {
+    "db": "api_resource_management_and_endpoint_description",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 2,
+    "sql": "SELECT COUNT(*) AS \"cnt\", NVL2(\"status\", 'ACTIVE', 'INACTIVE') AS \"status_label\" FROM \"users\" GROUP BY NVL2(\"status\", 'ACTIVE', 'INACTIVE')"
+  },
+  {
+    "db": "api_resource_management_and_endpoint_description",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 3,
+    "sql": "SELECT \"endpoint_id\", \"uri\" || ' ' || \"http_method\" AS \"endpoint_info\" FROM \"api_endpoints\" ORDER BY \"endpoint_id\" FETCH FIRST 10 ROWS ONLY"
+  },
+  {
+    "db": "apparel_size_and_measurement_database",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 19,
+    "sql": "SELECT \"s\".\"size_label\", ROUND(AVG(\"m\".\"bust\"), 1) AS \"avg_bust\", NVL(ROUND(AVG(\"m\".\"inseam_length\"), 1), 0) AS \"avg_inseam\" FROM \"sizes\" \"s\" INNER JOIN \"measurements\" \"m\" ON \"s\".\"size_id\" = \"m\".\"size_id\" WHERE \"s\".\"industry_standard\" = 1 GROUP BY \"s\".\"size_label\" ORDER BY \"avg_bust\" DESC"
+  },
+  {
+    "db": "apparel_size_and_measurement_database",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 25,
+    "sql": "SELECT \"cm\".\"customer_id\", \"cm\".\"bust\", \"cm\".\"waist\", (SYSDATE - TO_DATE(\"c\".\"date_of_birth\", 'YYYY-MM-DD')) * 86400 AS \"unix_age_seconds\", COVAR_POP(\"cm\".\"bust\", \"cm\".\"waist\") OVER (ORDER BY \"cm\".\"customer_id\") AS \"covar_bust_waist\" FROM (SELECT * FROM \"customer_measurements\" SAMPLE (10)) \"cm\" INNER JOIN \"customers\" \"c\" ON \"cm\".\"customer_id\" = \"c\".\"customer_id\" WHERE \"cm\".\"bust\" IS NOT NULL AND REGEXP_LIKE(\"cm\".\"bust\" || '-' || \"cm\".\"waist\", '^[0-9\\.\\-]+$')"
+  },
+  {
+    "db": "apparel_size_chart_and_inventory_management",
+    "dialect": "PostgreSQL",
+    "difficulty": "Medium",
+    "query_id": 9,
+    "sql": "SELECT p.product_name, CAST(p.price AS MONEY) AS price_money, SUM(CASE WHEN i.quantity > i.reorder_threshold THEN 1 ELSE 0 END) AS above_threshold_count, SUM(CASE WHEN i.quantity <= i.reorder_threshold THEN 1 ELSE 0 END) AS below_threshold_count FROM products p INNER JOIN inventory i ON p.product_id = i.product_id GROUP BY p.product_name, p.price ORDER BY p.product_name"
+  },
+  {
+    "db": "apparel_size_chart_and_inventory_management",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 30,
+    "sql": "SELECT p.product_name,       sup.supplier_name,       i.quantity,       TO_CHAR(MAKE_TIMESTAMP(2023, 5, 10, 14, 30, 45), 'FMSS') AS seconds_value,       i.last_reorder_date,       CAST(i.last_reorder_date AS DATE) + INTERVAL '30 days' AS next_reorder_estimate FROM products p INNER JOIN product_suppliers ps ON p.product_id = ps.product_id INNER JOIN suppliers sup ON ps.supplier_id = sup.supplier_id INNER JOIN inventory i ON p.product_id = i.product_id WHERE i.quantity > (SELECT AVG(i2.quantity) FROM inventory i2 WHERE i2.product_id = p.product_id) ORDER BY sup.supplier_name, i.quantity DESC"
+  },
+  {
+    "db": "apparel_size_measurement_and_inventory_management_459977",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 37,
+    "sql": "WITH customer_orders AS (\n  SELECT c.customer_id,\n         c.customer_name,\n         LENGTH(c.customer_name) AS name_length,\n         c.email,\n         (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.customer_id) AS total_orders,\n         (SELECT COALESCE(SUM(o.quantity_ordered), 0) FROM orders o WHERE o.customer_id = c.customer_id) AS total_qty\n  FROM customers c\n  WHERE c.created_at < NOW()\n),\norder_details AS (\n  SELECT co.customer_id,\n         co.customer_name,\n         co.name_length,\n         co.email,\n         co.total_orders,\n         co.total_qty,\n         CASE\n           WHEN co.total_qty > 5 THEN 'High'\n           WHEN co.total_qty > 2 THEN 'Medium'\n           ELSE 'Low'\n         END AS order_volume\n  FROM customer_orders co\n)\nSELECT od.customer_name,\n       od.name_length,\n       od.email,\n       od.total_orders,\n       od.total_qty,\n       od.order_volume,\n       TO_CHAR(CURRENT_DATE, 'Day, DD Month YYYY') AS report_date\nFROM order_details od\nWHERE od.total_orders > 0\nORDER BY od.total_qty DESC"
+  },
+  {
+    "db": "apparel_size_measurement_and_inventory_management_459977",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 43,
+    "sql": "WITH order_details AS (\n  SELECT o.\"order_id\",\n         o.\"quantity_ordered\",\n         p.\"product_name\",\n         p.\"price\",\n         LENGTH(p.\"product_name\") AS name_len,\n         (p.\"price\" / o.\"quantity_ordered\") AS price_per_piece_div,\n         GREATEST(p.\"price\", NULL, 20.0) AS min_price,\n         TO_CHAR(o.\"order_date\", 'TMMonth DD, YYYY') AS order_date_tm\n  FROM \"orders\" o\n  JOIN \"products\" p ON o.\"product_id\" = p.\"product_id\"\n  WHERE o.\"quantity_ordered\" BETWEEN 1 AND 5\n),\nranked_orders AS (\n  SELECT od.\"order_id\",\n         od.\"product_name\",\n         od.\"quantity_ordered\",\n         od.\"price_per_piece_div\",\n         od.\"name_len\",\n         od.\"min_price\",\n         od.\"order_date_tm\",\n         RANK() OVER (\n           PARTITION BY od.\"order_date_tm\"\n           ORDER BY od.\"quantity_ordered\" * od.\"price\" DESC\n         ) AS order_rank\n  FROM order_details od\n),\nhigh_value_orders AS (\n  SELECT ro.\"order_id\",\n         ro.\"product_name\",\n         ro.\"quantity_ordered\",\n         ro.\"price_per_piece_div\",\n         ro.\"order_date_tm\",\n         ro.\"order_rank\"\n  FROM ranked_orders ro\n  WHERE ro.\"order_rank\" <= 2\n)\nSELECT hvo.\"order_id\",\n       hvo.\"product_name\",\n       hvo.\"quantity_ordered\",\n       hvo.\"price_per_piece_div\",\n       hvo.\"order_date_tm\"\nFROM high_value_orders hvo\nEXCEPT\nSELECT hvo2.\"order_id\",\n       hvo2.\"product_name\",\n       hvo2.\"quantity_ordered\",\n       hvo2.\"price_per_piece_div\",\n       hvo2.\"order_date_tm\"\nFROM high_value_orders hvo2\nWHERE hvo2.\"order_rank\" = 2\nORDER BY \"order_date_tm\", \"quantity_ordered\" DESC"
+  },
+  {
+    "db": "assembly_and_dependency_management_for_azure_storage",
+    "dialect": "PostgreSQL",
+    "difficulty": "Medium",
+    "query_id": 10,
+    "sql": "SELECT a.assembly_name, a.expected_version, a.actual_version, MAKE_TIMESTAMP(EXTRACT(YEAR FROM a.created_at)::int, EXTRACT(MONTH FROM a.created_at)::int, EXTRACT(DAY FROM a.created_at)::int, 0, 0, 0) AS assembly_date FROM assemblies a WHERE a.actual_version IS NOT NULL ORDER BY a.assembly_name"
+  },
+  {
+    "db": "assembly_and_dependency_management_for_azure_storage",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 32,
+    "sql": "SELECT r.remediation_id, r.remediation_plan, (date_trunc('MONTH', r.created_at) + INTERVAL '1 MONTH - 1 day')::date AS remediation_deadline, (SELECT COUNT(*) FROM problems p2 WHERE p2.resolved_at IS NULL AND p2.assembly_id IN (SELECT a2.assembly_id FROM assemblies a2 WHERE a2.status = 'active')) AS unresolved_active_count FROM remediations r INNER JOIN problems p ON r.problem_id = p.problem_id INNER JOIN users u ON r.applied_by = u.user_id WHERE r.created_at >= TO_TIMESTAMP('2024-01-20 00:00:00', 'YYYY-MM-DD HH24:MI:SS') AND p.resolved_at IS NULL"
+  },
+  {
+    "db": "automotive_dealership_inventory_management",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 17,
+    "sql": "SELECT v.name, vp.price, vp.discount, s.buyer_name, SOUNDEX(s.buyer_name) = SOUNDEX('Alice Tanaka') AS name_match FROM vehicles v INNER JOIN vehicle_pricing vp ON v.vehicle_id = vp.vehicle_id INNER JOIN sales s ON v.vehicle_id = s.vehicle_id WHERE vp.discount > 0 AND s.sale_date <= CURDATE() ORDER BY vp.discount DESC"
+  },
+  {
+    "db": "automotive_dealership_inventory_management",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 29,
+    "sql": "SELECT d.dealer_name, v.name, AVG(DATEDIFF(STR_TO_DATE(s.sale_date, '%Y-%m-%d'), STR_TO_DATE(v.manufacture_date, '%Y-%m-%d'))) AS avg_days_to_sell, DATE_FORMAT(STR_TO_DATE(s.sale_date, '%Y-%m-%d'), '%W') AS sale_weekday FROM vehicles v INNER JOIN sales s ON v.vehicle_id = s.vehicle_id INNER JOIN dealers d ON v.dealer_id = d.dealer_id INNER JOIN vehicle_types vt ON v.type_id = vt.type_id WHERE v.is_ev = 1 AND v.mileage < 200 GROUP BY d.dealer_name, v.name, s.sale_date HAVING avg_days_to_sell > 0 AND CAST(AVG(DATEDIFF(STR_TO_DATE(s.sale_date, '%Y-%m-%d'), STR_TO_DATE(v.manufacture_date, '%Y-%m-%d'))) AS UNSIGNED) > 0 ORDER BY avg_days_to_sell DESC"
+  },
+  {
+    "db": "automotive_telemetry_data_management",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 27,
+    "sql": "SELECT t.track_name, ts.session_type, ts.session_date, df.file_path, SUBSTRING_INDEX(df.file_path, '/', -1) AS file_name, LOCATE('.', df.file_path) AS dot_pos, CASE WHEN df.file_path LIKE CONCAT('%', '.', '%') THEN 'binary' ELSE 'text' END AS file_category FROM test_tracks t INNER JOIN test_sessions ts ON t.track_id = ts.track_id INNER JOIN sessions_files sf ON ts.session_id = sf.session_id INNER JOIN data_files df ON sf.file_id = df.file_id INNER JOIN (SELECT session_id FROM test_sessions WHERE session_duration > 60 ORDER BY number_of_laps DESC LIMIT 3) AS limited_sessions ON ts.session_id = limited_sessions.session_id ORDER BY ts.number_of_laps DESC"
+  },
+  {
+    "db": "automotive_telemetry_data_management",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 31,
+    "sql": "WITH vehicle_metrics AS (SELECT v.vehicle_id, v.vehicle_name, v.year, v.horsepower, TRUNCATE(LOG(v.horsepower), 4) AS log_hp FROM vehicles v WHERE v.horsepower > 0), electric_sessions AS (SELECT s.session_id, s.vehicle_id, s.session_duration, s.air_temperature, STR_TO_DATE(CONCAT(s.session_date, ' 00:00:00'), '%Y-%m-%d %H:%i:%s') AS session_ts FROM test_sessions s INNER JOIN vehicles v ON s.vehicle_id = v.vehicle_id WHERE v.fuel_type = 'Electric'), hybrid_sessions AS (SELECT s.session_id, s.vehicle_id, s.session_duration, s.air_temperature, STR_TO_DATE(CONCAT(s.session_date, ' 00:00:00'), '%Y-%m-%d %H:%i:%s') AS session_ts FROM test_sessions s INNER JOIN vehicles v ON s.vehicle_id = v.vehicle_id WHERE v.fuel_type = 'Hybrid') SELECT 'Electric' AS fuel_type, vm.vehicle_name, es.session_duration, es.air_temperature, ROUND(es.session_duration / NULLIF(vm.horsepower, 0), 2) AS duration_per_hp FROM electric_sessions es INNER JOIN vehicle_metrics vm ON es.vehicle_id = vm.vehicle_id UNION ALL SELECT 'Hybrid' AS fuel_type, vm.vehicle_name, hs.session_duration, hs.air_temperature, ROUND(hs.session_duration / NULLIF(vm.horsepower, 0), 2) AS duration_per_hp FROM hybrid_sessions hs INNER JOIN vehicle_metrics vm ON hs.vehicle_id = vm.vehicle_id ORDER BY fuel_type, duration_per_hp ASC"
+  },
+  {
+    "db": "aviation_flight_log_and_routing_management",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 28,
+    "sql": "WITH flight_duration_analysis AS (SELECT f.flight_id, f.flight_number, r.departure_airport, r.arrival_airport, r.duration, NULLIF(r.duration, 0) AS safe_duration, TRUNCATE(r.duration / 60, 2) AS hours_from_duration, TIME_FORMAT(SEC_TO_TIME(r.duration * 60), '%H:%i:%s') AS duration_formatted FROM flights f INNER JOIN routes r ON f.route_id = r.route_id), ranked_by_hours AS (SELECT fda.*, RANK() OVER (PARTITION BY fda.departure_airport ORDER BY fda.hours_from_duration DESC) AS hour_rank FROM flight_duration_analysis fda) SELECT departure_airport, arrival_airport, flight_number, hours_from_duration, duration_formatted, hour_rank FROM ranked_by_hours WHERE hour_rank <= 2 ORDER BY departure_airport, hours_from_duration DESC"
+  },
+  {
+    "db": "aviation_flight_log_and_routing_management",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 29,
+    "sql": "WITH airport_info AS (SELECT a.airport_code, a.airport_name, a.location, GREATEST(a.elevation, NULL, 0) AS safe_elevation, LENGTH(a.airport_name) AS name_length FROM airports a), long_name_airports AS (SELECT ai.*, JSON_OBJECT('code', ai.airport_code, 'name', ai.airport_name, 'location', ai.location) AS airport_json FROM airport_info ai WHERE ai.name_length > 10), short_name_airports AS (SELECT ai.*, JSON_OBJECT('code', ai.airport_code, 'name', ai.airport_name, 'location', ai.location) AS airport_json FROM airport_info ai WHERE ai.name_length <= 10) SELECT airport_code, airport_name, safe_elevation, name_length, airport_json, 'long' AS name_category FROM long_name_airports UNION ALL SELECT airport_code, airport_name, safe_elevation, name_length, airport_json, 'short' AS name_category FROM short_name_airports ORDER BY name_category DESC, name_length DESC"
+  },
+  {
+    "db": "baseball_team_standings_and_statistics",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 12,
+    "sql": "SELECT \"t\".\"team_name\", \"sch\".\"game_date\", TO_DATE(SUBSTR(\"sch\".\"game_date\", 1, 10), 'YYYY-MM-DD') AS \"parsed_date\", MOD(POWER(TO_NUMBER(TO_CHAR(TO_DATE(SUBSTR(\"sch\".\"game_date\", 1, 10), 'YYYY-MM-DD'), 'J')) - TO_NUMBER(TO_CHAR(DATE '2024-01-01', 'J')), 2), 100) AS \"day_diff_mod\" FROM \"teams\" \"t\" INNER JOIN \"schedules\" \"sch\" ON \"t\".\"team_id\" = \"sch\".\"team_id\" WHERE \"sch\".\"game_date\" IS NOT NULL"
+  },
+  {
+    "db": "baseball_team_standings_and_statistics",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 31,
+    "sql": "SELECT \"sch\".\"schedule_id\", \"t\".\"team_name\", \"sch\".\"game_date\", POWER(\"s\".\"runs_scored\" - \"s\".\"runs_allowed\", 2) AS \"run_diff_squared\", SUM(\"sch\".\"attendance\") OVER (PARTITION BY \"sch\".\"team_id\" ORDER BY TO_DATE(SUBSTR(\"sch\".\"game_date\", 1, 10), 'YYYY-MM-DD') ROWS UNBOUNDED PRECEDING) AS \"cumulative_attendance\" FROM \"schedules\" \"sch\" INNER JOIN \"teams\" \"t\" ON \"sch\".\"team_id\" = \"t\".\"team_id\" INNER JOIN \"standings\" \"s\" ON \"t\".\"team_id\" = \"s\".\"team_id\" WHERE EXTRACT(MONTH FROM TO_DATE(SUBSTR(\"sch\".\"game_date\", 1, 10), 'YYYY-MM-DD')) = 8"
+  },
+  {
+    "db": "baseball_team_standings_and_statistics",
+    "dialect": "Oracle",
+    "difficulty": "Extra",
+    "query_id": 37,
+    "sql": "WITH division_stats AS (SELECT d.\"division_id\", d.\"division_name\", COUNT(t.\"team_id\") AS team_count, SUM(s.\"win\") AS total_wins, SUM(s.\"loss\") AS total_losses, TRUNC(AVG(s.\"runs_scored\"), 0) AS avg_runs_scored, TRUNC(AVG(s.\"runs_allowed\"), 0) AS avg_runs_allowed FROM \"divisions\" d INNER JOIN \"teams\" t ON d.\"division_id\" = t.\"division_id\" INNER JOIN \"standings\" s ON t.\"team_id\" = s.\"team_id\" GROUP BY d.\"division_id\", d.\"division_name\"), ranked_divisions AS (SELECT ds.\"division_name\", ds.team_count, ds.total_wins, ds.total_losses, ds.avg_runs_scored, ds.avg_runs_allowed, GREATEST(ds.total_wins - ds.total_losses, ds.avg_runs_scored - ds.avg_runs_allowed, 0) AS performance_margin, RANK() OVER (ORDER BY ds.total_wins DESC, ds.total_losses ASC) AS division_rank, NTILE(3) OVER (ORDER BY ds.avg_runs_scored DESC) AS scoring_tier FROM division_stats ds) SELECT rd.\"division_name\", rd.division_rank, rd.scoring_tier, rd.total_wins, rd.total_losses, rd.avg_runs_scored, rd.avg_runs_allowed, rd.performance_margin, CASE WHEN rd.scoring_tier = 1 THEN 'High Scoring' WHEN rd.scoring_tier = 2 THEN 'Mid Scoring' ELSE 'Low Scoring' END AS scoring_category, TO_CHAR(SYSDATE, 'YYYY-MM-DD HH24:MI:SS') AS analysis_timestamp FROM ranked_divisions rd ORDER BY rd.division_rank"
+  },
+  {
+    "db": "basketball_game_play_by_play_data",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 30,
+    "sql": "WITH team_points AS (SELECT ge.game_id, ge.event_team_id, ge.event_period, CAST(CASE WHEN ge.event_team_id = g.home_team_id THEN ge.home_change ELSE 0 END AS SIGNED) AS home_points, CAST(CASE WHEN ge.event_team_id = g.away_team_id THEN ge.away_change ELSE 0 END AS SIGNED) AS away_points FROM game_events ge INNER JOIN games g ON ge.game_id = g.game_id WHERE ge.event_type_id IN (1, 2, 3)) SELECT t.team_name, tp.event_period, SUM(tp.home_points + tp.away_points) OVER (PARTITION BY tp.game_id, tp.event_team_id ORDER BY ge.event_id ROWS UNBOUNDED PRECEDING) AS cumulative_team_points FROM team_points tp INNER JOIN teams t ON tp.event_team_id = t.team_id INNER JOIN game_events ge ON tp.game_id = ge.game_id AND tp.event_period = ge.event_period GROUP BY t.team_name, tp.event_period, tp.game_id, tp.event_team_id, ge.event_id, tp.home_points, tp.away_points ORDER BY t.team_name, tp.event_period, ge.event_id"
+  },
+  {
+    "db": "basketball_game_play_by_play_data",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 36,
+    "sql": "WITH player_shots AS (SELECT p.player_id, p.player_name, p.team_id, t.team_name, COUNT(pa.action_id) AS total_shots, SUM(pa.success) AS made_shots, LOG(SUM(pa.success) + 1) AS log_made, GREATEST(SUM(pa.success) / COUNT(pa.action_id), NULL) AS raw_efficiency, SUBSTR(p.player_contract_start, 1, 4) AS contract_year FROM players p INNER JOIN teams t ON p.team_id = t.team_id LEFT JOIN player_actions pa ON p.player_id = pa.player_id GROUP BY p.player_id, p.player_name, p.team_id, t.team_name, contract_year) SELECT ps.*, ROUND(ps.log_made, 4) AS rounded_log, IFNULL(ps.raw_efficiency, 0) AS safe_efficiency, RANK() OVER (PARTITION BY ps.team_id ORDER BY ps.total_shots DESC) AS shot_rank FROM player_shots ps WHERE ps.contract_year >= '2021' ORDER BY ps.team_id, shot_rank"
+  },
+  {
+    "db": "bike_sharing_and_usage_analytics",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 4,
+    "sql": "SELECT \"t\".\"trip_id\", NVL(\"t\".\"bike_id\", 0) AS \"bike_id\", LTRIM(\"b\".\"bike_model\") AS \"trimmed_model\" FROM \"trips\" \"t\" INNER JOIN \"bikes\" \"b\" ON \"t\".\"bike_id\" = \"b\".\"bike_id\" WHERE \"t\".\"bike_id\" IN (SELECT \"bike_id\" FROM \"bike_maintenance\" WHERE \"cost\" > 20) ORDER BY \"t\".\"trip_id\""
+  },
+  {
+    "db": "bike_sharing_and_usage_analytics",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 10,
+    "sql": "SELECT \"u\".\"user_id\", \"u\".\"email\", EXTRACT(YEAR FROM \"t\".\"event_timestamp_tz\") AS \"trip_year\", ROWIDTOCHAR(\"u\".ROWID) AS \"rowid_string\" FROM \"users\" \"u\" INNER JOIN \"trips\" \"t\" ON \"u\".\"user_id\" = \"t\".\"user_id\" WHERE \"t\".\"start_station_id\" IN (SELECT \"station_id\" FROM \"stations\" WHERE \"capacity\" > 15) AND \"t\".\"cost\" > 0 ORDER BY \"trip_year\", \"u\".\"user_id\""
+  },
+  {
+    "db": "bike_sharing_pattern_analysis",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 19,
+    "sql": "SELECT \"u\".\"user_id\", \"u\".\"user_name\", NVL(TO_CHAR(\"u\".\"last_login\", 'FMMonth DD, YYYY HH24:MI:SS'), 'Never Logged In') AS \"last_login_fmt\", TRUNC(MONTHS_BETWEEN(SYSDATE, \"u\".\"date_joined\") / 12) AS \"years_since_join\" FROM \"users\" \"u\" WHERE \"u\".\"date_joined\" >= TO_DATE('2023-01-01', 'YYYY-MM-DD') AND \"u\".\"date_joined\" <= TO_DATE('2024-06-01', 'YYYY-MM-DD') AND \"u\".\"role\" IN ('admin', 'analyst') ORDER BY \"u\".\"date_joined\" DESC"
+  },
+  {
+    "db": "bike_sharing_pattern_analysis",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 21,
+    "sql": "SELECT \"r\".\"hr\", \"r\".\"season\", TO_CHAR(\"r\".\"dteday\", 'FMMonth') AS \"rental_month\", SUM(\"r\".\"cnt\") AS \"total_rentals\", DENSE_RANK() OVER (ORDER BY SUM(\"r\".\"cnt\") DESC) AS \"rank\" FROM \"rentals\" \"r\" WHERE \"r\".\"dteday\" >= TO_DATE('2023-01-01', 'YYYY-MM-DD') AND \"r\".\"dteday\" < TO_DATE('2024-01-01', 'YYYY-MM-DD') GROUP BY \"r\".\"hr\", \"r\".\"season\", TO_CHAR(\"r\".\"dteday\", 'FMMonth') HAVING SUM(\"r\".\"cnt\") > 10 ORDER BY \"total_rentals\" DESC"
+  },
+  {
+    "db": "biological_cell_transfection_data_management",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 28,
+    "sql": "SELECT al.access_id,        DATE_FORMAT(STR_TO_DATE(al.access_date, '%Y-%m-%d %H:%i:%s'), '%H:%i:%s') AS formatted_time,        ACOS(0) AS max_angle,        (SELECT COUNT(*) FROM experiments e WHERE e.study_id = al.study_id AND e.experiment_status = 'Completed') AS completed_exps FROM access_logs al INNER JOIN users u ON al.user_id = u.user_id WHERE al.access_type = 'edit' AND u.department = 'Cell Culture' ORDER BY al.access_date"
+  },
+  {
+    "db": "botanical_data_collection_and_species_classification",
+    "dialect": "PostgreSQL",
+    "difficulty": "Medium",
+    "query_id": 5,
+    "sql": "SELECT species_id, species_name || ' (' || genus || ')' AS full_name, COALESCE(description, 'No description') AS desc_text FROM species WHERE conservation_status = 'Vulnerable' ORDER BY species_name"
+  },
+  {
+    "db": "botanical_data_collection_and_species_classification",
+    "dialect": "PostgreSQL",
+    "difficulty": "Medium",
+    "query_id": 20,
+    "sql": "SELECT o.observation_id, o.sepal_length, o.quality_score, CASE WHEN o.quality_score < 0 THEN 'invalid' WHEN o.quality_score >= 80 THEN 'good' ELSE 'fair' END AS quality_category, s.metadata->>'habitat' AS habitat FROM observations o JOIN species s ON o.species_id = s.species_id WHERE o.quality_score > 80 OR o.quality_score < 0 ORDER BY o.quality_score DESC"
+  },
+  {
+    "db": "breast_cancer_cell_line_and_tumor_data_management",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 3,
+    "sql": "SELECT \"p\".\"patient_name\", \"t\".\"treatment_name\", \"to\".\"outcome\", MAX(\"to\".\"follow_up_date\") OVER (PARTITION BY \"p\".\"patient_id\") AS \"latest_follow_up\", NEXT_DAY(TO_DATE(\"to\".\"follow_up_date\", 'YYYY-MM-DD'), 'FRIDAY') AS \"next_friday\" FROM \"treatment_outcomes\" \"to\" INNER JOIN \"patients\" \"p\" ON \"to\".\"patient_id\" = \"p\".\"patient_id\" INNER JOIN \"treatments\" \"t\" ON \"to\".\"treatment_id\" = \"t\".\"treatment_id\" WHERE \"p\".\"age\" BETWEEN 40 AND 60"
+  },
+  {
+    "db": "breast_cancer_cell_line_and_tumor_data_management",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 21,
+    "sql": "SELECT COUNT(DISTINCT \"tumor_type_id\") AS \"num_tumor_types\", NVL(\"description\", 'N/A') AS \"description_or_na\" FROM \"tumor_types\" GROUP BY \"description\""
+  },
+  {
+    "db": "breast_cancer_diagnosis_and_research",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 2,
+    "sql": "SELECT COUNT(*) AS total_female, AVG(height) AS avg_height FROM patients WHERE sex = 'Female' AND date_of_birth < CURRENT_DATE - INTERVAL '30 years'"
+  },
+  {
+    "db": "breast_cancer_diagnosis_and_research",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 39,
+    "sql": "WITH RECURSIVE months AS (\n  SELECT '2023-01-01'::DATE AS month_start\n  UNION ALL\n  SELECT (month_start + INTERVAL '1 month')::DATE\n  FROM months\n  WHERE month_start < '2023-12-01'::DATE\n),\nresearcher_pubs AS (\n  SELECT r.researcher_id, r.name,\n         COUNT(p.publication_id) FILTER (WHERE p.date BETWEEN month_start AND (month_start + INTERVAL '1 month' - INTERVAL '1 day')) AS monthly_pubs\n  FROM researchers r\n  CROSS JOIN months m\n  LEFT JOIN publications p ON r.researcher_id = p.researcher_id\n     AND p.date >= m.month_start AND p.date < (m.month_start + INTERVAL '1 month')\n  GROUP BY r.researcher_id, r.name, m.month_start\n),\nranked AS (\n  SELECT rp.name, rp.monthly_pubs,\n         TO_CHAR(m.month_start, 'FMMM') AS month_number,\n         TO_CHAR(m.month_start, 'Month YYYY') AS month_label,\n         RANK() OVER (PARTITION BY rp.researcher_id ORDER BY rp.monthly_pubs DESC) AS rank\n  FROM researcher_pubs rp\n  CROSS JOIN months m\n  WHERE rp.monthly_pubs > 0\n)\nSELECT name, month_label, monthly_pubs, month_number,\n       TO_CHAR(m.month_start, 'Day') AS day_of_week\nFROM ranked\nCROSS JOIN months m\nWHERE rank <= 3\nORDER BY name, rank"
+  },
+  {
+    "db": "cancer_research_data_management",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 3,
+    "sql": "SELECT study_name, CAST(start_date AS TIMESTAMP) AS start_ts FROM studies WHERE study_id = 2"
+  },
+  {
+    "db": "cancer_research_data_management",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 18,
+    "sql": "SELECT st.study_id, st.study_name, EXTRACT(DAY FROM s.diagnosis_date) AS diagnosis_day, AVG(FLOOR(s.age / 1)) AS avg_age FROM studies st INNER JOIN samples s ON st.study_id = s.study_id GROUP BY st.study_id, st.study_name, EXTRACT(DAY FROM s.diagnosis_date) HAVING AVG(FLOOR(s.age / 1)) > 50 ORDER BY avg_age DESC"
+  },
+  {
+    "db": "character_progression_and_statistics_in_role_playing_games",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 6,
+    "sql": "SELECT char_name, COALESCE(gold, 0) AS effective_gold FROM characters ORDER BY effective_gold DESC LIMIT 3"
+  },
+  {
+    "db": "character_progression_and_statistics_in_role_playing_games",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 44,
+    "sql": "WITH race_speeds AS (SELECT r.race_id, r.race_name, r.speed, GREATEST(r.speed, NULL) AS speed_with_null, r.speed / 2 AS half_speed FROM races r), speed_stats AS (SELECT rs.race_name, rs.speed, rs.speed_with_null, rs.half_speed, LOG(rs.speed) AS log_speed FROM race_speeds rs), filtered_stats AS (SELECT ss.race_name, ss.speed, ss.speed_with_null, ss.half_speed, ss.log_speed, COUNT(*) FILTER (WHERE ss.speed > 25) AS fast_race_count FROM speed_stats ss GROUP BY ss.race_name, ss.speed, ss.speed_with_null, ss.half_speed, ss.log_speed) SELECT fs.race_name, fs.speed, fs.speed_with_null, fs.half_speed, fs.log_speed, fs.fast_race_count FROM filtered_stats fs ORDER BY fs.log_speed DESC"
+  },
+  {
+    "db": "community_facilities_and_accessibility_information",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 2,
+    "sql": "SELECT state, IFNULL(wheelchair_access, 'Unknown') AS access_status, COUNT(*) AS cnt FROM facilities GROUP BY state, IFNULL(wheelchair_access, 'Unknown')"
+  },
+  {
+    "db": "community_facilities_and_accessibility_information",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 10,
+    "sql": "SELECT f.name, DAYOFYEAR(f.last_updated) AS update_day_of_year FROM facilities f INNER JOIN facility_locations fl ON f.facility_id = fl.facility_id WHERE fl.accuracy <= 0.0002 ORDER BY f.name"
+  },
+  {
+    "db": "crime_analysis_and_community_correlation",
+    "dialect": "PostgreSQL",
+    "difficulty": "Medium",
+    "query_id": 7,
+    "sql": "SELECT TO_CHAR(TO_DATE(cs.year::text || '-' || cs.month::text || '-01', 'YYYY-MM-DD'), 'YYYY-MM') AS crime_month, ct.crime_type_name, SUM(cs.count) AS total_count FROM crime_statistics cs INNER JOIN crime_types ct ON cs.crime_type_id = ct.crime_type_id WHERE cs.year = 2023 AND ct.crime_type_id IN (1, 2) GROUP BY crime_month, ct.crime_type_name ORDER BY crime_month, total_count DESC"
+  },
+  {
+    "db": "crime_analysis_and_community_correlation",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 24,
+    "sql": "SELECT ca.community_area_name, COUNT(*) FILTER (WHERE cs.correlation < 0) AS negative_corr_count, SUM(cs.count) FILTER (WHERE cs.correlation < 0) AS negative_corr_total FROM community_areas ca INNER JOIN crime_statistics cs ON ca.community_area_id = cs.community_area_id GROUP BY ca.community_area_id, ca.community_area_name HAVING COUNT(*) FILTER (WHERE cs.correlation < 0) > (SELECT AVG(neg_count) FROM (SELECT COUNT(*) FILTER (WHERE correlation < 0) AS neg_count FROM crime_statistics GROUP BY community_area_id) sub) ORDER BY negative_corr_count DESC"
+  },
+  {
+    "db": "cryptocurrency_and_decentralized_finance__defi__analytics",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 4,
+    "sql": "SELECT token_id, holder_address, holder_balance FROM token_holders WHERE holder_balance > 50000 ORDER BY holder_balance DESC LIMIT 3"
+  },
+  {
+    "db": "cryptocurrency_and_decentralized_finance__defi__analytics",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 18,
+    "sql": "SELECT th.token_id, th.holder_address, th.holder_balance, RANK() OVER (PARTITION BY th.token_id ORDER BY th.holder_balance DESC) AS balance_rank, th.holder_balance / SUM(th.holder_balance) OVER (PARTITION BY th.token_id) AS balance_share, BOOL_AND(rp.rugpull_type = 'liquidity_removal') AS all_rugpulls_liquidity_removal, (CURRENT_DATE - TO_TIMESTAMP(1625000000)::DATE) AS days_since_rugpull FROM token_holders th LEFT JOIN rug_pulls rp ON th.token_id = rp.token_id AND rp.timestamp > 1625000000 WHERE th.holder_balance > 50000 AND th.token_id IN (101, 103, 106) GROUP BY th.token_id, th.holder_address, th.holder_balance, rp.rugpull_type ORDER BY th.token_id, balance_rank"
+  },
+  {
+    "db": "dance_competitions_and_awards_tracking",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 26,
+    "sql": "SELECT ds.dance_style_name, BOOL_AND(d.level = 'Advanced') AS all_advanced, COUNT(*) FILTER (WHERE al.access_date >= CURRENT_DATE - INTERVAL '30 days') OVER (PARTITION BY d.choreographer_id) AS recent_accesses, (MAX(d.duration) - MIN(d.duration))::int AS duration_range FROM dances d INNER JOIN dance_styles ds ON d.dance_style_id = ds.dance_style_id LEFT JOIN access_logs al ON d.dance_id = al.dance_id GROUP BY ds.dance_style_name, d.choreographer_id, d.dance_id, al.access_date HAVING BOOL_AND(d.level = 'Advanced') IS NOT FALSE"
+  },
+  {
+    "db": "dance_competitions_and_awards_tracking",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 33,
+    "sql": "SELECT comp.competition_name, comp.location, ROUND(AVG(dca.score), 2) AS avg_score, SUM(CASE WHEN dca.score > 95 THEN 1 ELSE 0 END) AS high_score_count, ROUND(AVG(POWER(dca.score, 2))::numeric, 2) AS avg_squared_score FROM competitions comp INNER JOIN dance_competition_awards dca ON comp.competition_id = dca.competition_id INNER JOIN dances d ON dca.dance_id = d.dance_id WHERE comp.date >= '2023-06-01' GROUP BY comp.competition_id, comp.competition_name, comp.location HAVING AVG(dca.score) > 95 ORDER BY avg_score DESC"
+  },
+  {
+    "db": "data_compression_and_performance_analysis",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 10,
+    "sql": "SELECT \"co\".\"operation_id\", (\"co\".\"end_time\" - \"co\".\"start_time\") AS \"duration_days\" FROM \"compression_operations\" \"co\" WHERE \"co\".\"status\" = 'completed' AND (\"co\".\"end_time\" - \"co\".\"start_time\") > INTERVAL '0' DAY ORDER BY \"duration_days\" DESC"
+  },
+  {
+    "db": "data_compression_and_performance_analysis",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 26,
+    "sql": "SELECT \"co\".\"operation_id\",        \"cm\".\"method_name\",        \"cr\".\"memory_compressing\",        ROUND(EXTRACT(DAY FROM (\"co\".\"end_time\" - \"co\".\"start_time\")) * 24 * 60 + EXTRACT(HOUR FROM (\"co\".\"end_time\" - \"co\".\"start_time\")) * 60 + EXTRACT(MINUTE FROM (\"co\".\"end_time\" - \"co\".\"start_time\")) + EXTRACT(SECOND FROM (\"co\".\"end_time\" - \"co\".\"start_time\")) / 60, 2) AS \"duration_minutes\",        DECODE(SIGN((EXTRACT(DAY FROM (\"co\".\"end_time\" - \"co\".\"start_time\")) * 24 + EXTRACT(HOUR FROM (\"co\".\"end_time\" - \"co\".\"start_time\")) + EXTRACT(MINUTE FROM (\"co\".\"end_time\" - \"co\".\"start_time\")) / 60 + EXTRACT(SECOND FROM (\"co\".\"end_time\" - \"co\".\"start_time\")) / 3600) - 0.5), 1, 'Long', 'Short') AS \"duration_category\",        RANK() OVER (ORDER BY \"cr\".\"memory_compressing\" DESC) AS \"memory_rank\" FROM \"compression_operations\" \"co\" INNER JOIN \"compression_results\" \"cr\" ON \"co\".\"result_id\" = \"cr\".\"result_id\" INNER JOIN \"compression_methods\" \"cm\" ON \"cr\".\"method_id\" = \"cm\".\"method_id\" WHERE \"cr\".\"memory_compressing\" > (SELECT AVG(\"memory_compressing\") FROM \"compression_results\")"
+  },
+  {
+    "db": "demographic_and_immigration_data_tracking",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 38,
+    "sql": "WITH dataset_stats AS (SELECT ds.country_id, ds.type_id, ds.year, ds.value, ds.dataset_id, DATE_FORMAT(STR_TO_DATE(CONCAT(ds.year, '-01-01'), '%Y-%m-%d'), '%Y-%k') AS year_hour, MOD(ds.year, 4) AS leap_cycle FROM datasets ds WHERE ds.year BETWEEN 1998 AND 2024), ranked_stats AS (SELECT ds.country_id, ds.year, ds.value, ds.leap_cycle, ds.dataset_id, RANK() OVER (PARTITION BY ds.leap_cycle ORDER BY ds.value DESC) AS value_rank, JSON_QUOTE(CONCAT('dataset_', ds.dataset_id)) AS quoted_id FROM dataset_stats ds) SELECT rs.country_id, rs.year, rs.value, rs.value_rank, rs.quoted_id FROM ranked_stats rs WHERE rs.value_rank <= 5 ORDER BY rs.leap_cycle, rs.value_rank"
+  },
+  {
+    "db": "demographic_and_immigration_data_tracking",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 44,
+    "sql": "SELECT  c.country_name, LENGTH(c.country_name) AS name_byte_length, MID(c.country_name, 2, 2) AS mid_chars, (SELECT COUNT(*) FROM datasets d WHERE d.country_id = c.country_id AND d.year > 2020) AS recent_datasets, (SELECT AVG(d2.value) FROM datasets d2 WHERE d2.country_id = c.country_id) AS avg_value FROM countries c WHERE c.development = 1 HAVING name_byte_length > 5 ORDER BY recent_datasets DESC, avg_value DESC"
+  },
+  {
+    "db": "demographic_and_population_data_analysis_952215",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 7,
+    "sql": "SELECT MEDIAN(\"vap\".\"tot_vap\") AS median_voting_age_pop, MEDIAN(\"vap\".\"citizen_vap\") AS median_citizen_vap FROM \"voting_age_population\" \"vap\" WHERE \"vap\".\"year\" = 2020"
+  },
+  {
+    "db": "demographic_and_population_data_analysis_952215",
+    "dialect": "Oracle",
+    "difficulty": "Extra",
+    "query_id": 35,
+    "sql": "SELECT \"dqm\".\"metric_id\", \"dqm\".\"dataset_id\", \"dqm\".\"metric_name\", CAST(\"dqm\".\"metric_value\" AS NUMBER(20, 10)) AS metric_value_decimal, \"dc\".\"category_id\", \"dc\".\"name\" AS category_name, LEVEL AS category_level, TO_CHAR(TO_DATE('2024-01-01', 'YYYY-MM-DD') + NUMTODSINTERVAL(1, 'DAY'), 'DDD') AS dummy_day_of_year FROM \"data_quality_metrics\" \"dqm\" LEFT JOIN \"datasets\" \"d\" ON \"dqm\".\"dataset_id\" = \"d\".\"dataset_id\" LEFT JOIN \"demographic_categories\" \"dc\" ON \"dc\".\"parent_category_id\" IS NOT NULL WHERE \"dqm\".\"metric_name\" IN ('response_rate', 'completeness_score', 'margin_of_error') AND \"d\".\"year\" BETWEEN 2020 AND 2022 CONNECT BY NOCYCLE PRIOR \"dc\".\"category_id\" = \"dc\".\"parent_category_id\" ORDER BY \"dqm\".\"metric_id\", LEVEL"
+  },
+  {
+    "db": "device_location_and_identity_management",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 27,
+    "sql": "SELECT \"d\".\"device_id\", MIN(\"d\".\"device_name\" || ' (Week ' || TO_CHAR(TO_DATE(\"e\".\"event_date\", 'YYYY-MM-DD HH24:MI:SS'), 'IW') || ')') AS \"min_device_name\", COUNT(\"e\".\"event_id\") AS \"event_count\", NVL(TO_CHAR(TO_DATE(\"e\".\"event_date\", 'YYYY-MM-DD HH24:MI:SS'), 'DD'), '00') AS \"event_day\" FROM \"devices\" \"d\" INNER JOIN \"device_events\" \"e\" ON \"d\".\"device_id\" = \"e\".\"device_id\" WHERE \"d\".\"status\" = 1 GROUP BY \"d\".\"device_id\", TO_CHAR(TO_DATE(\"e\".\"event_date\", 'YYYY-MM-DD HH24:MI:SS'), 'IW'), NVL(TO_CHAR(TO_DATE(\"e\".\"event_date\", 'YYYY-MM-DD HH24:MI:SS'), 'DD'), '00') HAVING MIN(\"e\".\"event_type\" || '') IS NOT NULL AND COUNT(\"e\".\"event_id\") > 0 ORDER BY \"event_count\" DESC"
+  },
+  {
+    "db": "device_location_and_identity_management",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 29,
+    "sql": "SELECT 'Oracle' AS \"db_vendor\", \"l\".\"city\", \"l\".\"country\", \"d\".\"device_name\", \"ds\".\"status_name\", TRUNC((SYSDATE - TO_DATE(\"d\".\"last_update\", 'YYYY-MM-DD HH24:MI:SS'))) AS \"days_since_update\", CASE WHEN \"de\".\"description\" LIKE '%\\%' ESCAPE '\\' THEN 'has_backslash' ELSE 'no_backslash' END AS \"backslash_check\" FROM \"devices\" \"d\" INNER JOIN \"locations\" \"l\" ON \"d\".\"location_id\" = \"l\".\"location_id\" INNER JOIN \"device_statuses\" \"ds\" ON \"d\".\"status\" = \"ds\".\"status_id\" LEFT JOIN \"device_events\" \"de\" ON \"d\".\"device_id\" = \"de\".\"device_id\" WHERE \"d\".\"status\" IN (1, 2) AND \"l\".\"country\" = 'USA' ORDER BY \"days_since_update\" DESC"
+  },
+  {
+    "db": "digital_advertising_campaign_management_200201",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 12,
+    "sql": "SELECT EXTRACT(MONTH FROM \"cp\".\"date\") AS \"month_num\", BITAND(SUM(\"cp\".\"impressions\"), 1) AS \"xor_impressions\" FROM \"campaign_performance\" \"cp\" INNER JOIN \"campaigns\" \"c\" ON \"cp\".\"campaign_id\" = \"c\".\"campaign_id\" WHERE \"c\".\"status\" = 'active' GROUP BY EXTRACT(MONTH FROM \"cp\".\"date\") ORDER BY \"month_num\""
+  },
+  {
+    "db": "digital_advertising_campaign_management_200201",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 13,
+    "sql": "SELECT \"a\".\"access_id\", \"a\".\"access_type\", \"a\".\"action_details\" FROM \"access_logs\" \"a\" WHERE \"a\".\"access_date\" > TO_TIMESTAMP('2024-02-01 00:00:00', 'YYYY-MM-DD HH24:MI:SS') AND \"a\".\"access_date\" < SYSDATE - INTERVAL '30' DAY ORDER BY \"a\".\"access_date\" DESC"
+  },
+  {
+    "db": "disaster_preparedness_and_community_response_analysis",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 17,
+    "sql": "SELECT r.resident_id, r.age, SCHEMA() AS current_database, DATE_ADD('2023-09-15', INTERVAL sc.wind_speed DAY) AS estimated_event_date FROM residents r INNER JOIN storm_conditions sc ON r.resident_id = sc.resident_id INNER JOIN information_sources i ON r.resident_id = i.resident_id WHERE i.src_internet = 1 AND sc.wind_speed > 50 ORDER BY sc.wind_speed DESC"
+  },
+  {
+    "db": "disaster_preparedness_and_community_response_analysis",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 38,
+    "sql": "SELECT evac_resident_id AS resident_id,        'evacuated' AS status,        evacuation_expense,        lost_income,        DATE_FORMAT(STR_TO_DATE('2023-09-15', '%Y-%m-%d'), '%W, %M %d, %Y %h:%i %p') AS formatted_date FROM (  SELECT eh.resident_id AS evac_resident_id, eh.evacuation_expense, eh.lost_income  FROM evacuation_history eh  WHERE eh.evacuation_decision = 1) AS evac_data UNION ALL SELECT info_resident_id AS resident_id,        'informed' AS status,        0 AS evacuation_expense,        0 AS lost_income,        DATE_FORMAT(STR_TO_DATE('2023-09-15', '%Y-%m-%d'), '%W, %M %d, %Y %h:%i %p') AS formatted_date FROM (  SELECT isrc.resident_id AS info_resident_id  FROM information_sources isrc  WHERE isrc.src_local_auth = 1) AS info_data, (  SELECT AVG(r.income) AS avg_income  FROM residents r  WHERE r.income > (SELECT AVG(r2.income) FROM residents r2)) AS income_avg WHERE SCHEMA() IS NOT NULL ORDER BY status, evacuation_expense DESC"
+  },
+  {
+    "db": "e_commerce_order_management_and_analysis_496275",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 23,
+    "sql": "SELECT \"brand_rank\", \"brand\", \"total_revenue\" FROM (SELECT p.\"brand\", ROUND(SUM(oi.\"quantity\" * oi.\"unit_price\"), 2) AS \"total_revenue\", DENSE_RANK() OVER (ORDER BY SUM(oi.\"quantity\" * oi.\"unit_price\") DESC) AS \"brand_rank\" FROM \"products\" p INNER JOIN \"order_items\" oi ON p.\"product_id\" = oi.\"product_id\" INNER JOIN \"orders\" o ON oi.\"order_id\" = o.\"order_id\" WHERE o.\"cancelled\" = 0 GROUP BY p.\"brand\") WHERE \"brand_rank\" <= 2"
+  },
+  {
+    "db": "e_commerce_order_management_and_analysis_496275",
+    "dialect": "Oracle",
+    "difficulty": "Extra",
+    "query_id": 40,
+    "sql": "WITH \"product_storage\" AS (SELECT \"p\".\"product_id\", \"p\".\"product_name\", \"p\".\"unit_price\", \"p\".\"weight\", \"p\".\"stock_level\", VSIZE(\"p\".\"product_name\") AS \"name_bytes\", CEIL(\"p\".\"unit_price\") AS \"ceiled_price\", POWER(\"p\".\"weight\", 2) AS \"weight_squared\" FROM \"products\" \"p\"), \"high_value_products\" AS (SELECT \"ps\".\"product_id\", \"ps\".\"product_name\", \"ps\".\"name_bytes\", \"ps\".\"ceiled_price\", \"ps\".\"weight_squared\" FROM \"product_storage\" \"ps\" WHERE \"ps\".\"ceiled_price\" > 1000), \"low_stock_products\" AS (SELECT \"ps\".\"product_id\", \"ps\".\"product_name\", \"ps\".\"name_bytes\", \"ps\".\"ceiled_price\", \"ps\".\"weight_squared\" FROM \"product_storage\" \"ps\" WHERE \"ps\".\"stock_level\" < 50), \"hierarchy_data\" AS (SELECT LEVEL AS \"h_level\", \"hvp\".\"product_name\" FROM \"high_value_products\" \"hvp\" CONNECT BY LEVEL <= 3) SELECT \"hvp\".\"product_name\", \"hvp\".\"name_bytes\", \"hvp\".\"ceiled_price\", \"hvp\".\"weight_squared\" FROM \"high_value_products\" \"hvp\" MINUS SELECT \"lsp\".\"product_name\", \"lsp\".\"name_bytes\", \"lsp\".\"ceiled_price\", \"lsp\".\"weight_squared\" FROM \"low_stock_products\" \"lsp\" ORDER BY \"product_name\""
+  },
+  {
+    "db": "education_and_degree_offerings",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 5,
+    "sql": "SELECT degree_name, description FROM degrees WHERE degree_name = _UTF8MB3'BS in Computer Science'"
+  },
+  {
+    "db": "education_and_degree_offerings",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 8,
+    "sql": "SELECT degree_name, is_online, total_credits, (is_online = 1) XOR (total_credits > 60) AS xor_condition FROM degrees WHERE (is_online = 1) XOR (total_credits > 60)"
+  },
+  {
+    "db": "educational_unit_management_and_tracking",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 30,
+    "sql": "SELECT u.unit_id, u.title, CAST(s.student_id AS CHAR(10)) AS student_id_str, DATE_FORMAT(ue.enrollment_date, '%Y-%m-01') AS enrollment_month, JSON_EXTRACT(ue.metadata, '$.source') AS enrollment_source, ue.enrollment_id / u.max_students AS enrollment_ratio FROM units u INNER JOIN unit_enrollments ue ON u.unit_id = ue.unit_id INNER JOIN students s ON ue.student_id = s.student_id WHERE u.max_students > 0 AND ue.enrollment_date >= '2024-01-01'"
+  },
+  {
+    "db": "educational_unit_management_and_tracking",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 39,
+    "sql": "WITH student_metrics AS (  SELECT s.student_id, s.first_name, s.last_name, s.date_of_birth,          u.level,          u.credits,          ue.enrollment_date,          DATE_FORMAT(ue.enrollment_date, '%Y-%m-01') AS enrollment_month,          JSON_UNQUOTE(JSON_EXTRACT(s.metadata, '$.status')) AS student_status,          IFNULL(CAST(s.global_sequence_id AS UNSIGNED), 0) AS seq_id   FROM students s   INNER JOIN unit_enrollments ue ON s.student_id = ue.student_id   INNER JOIN units u ON ue.unit_id = u.unit_id   WHERE s.date_of_birth >= '1998-01-01'     AND u.is_active = 1), aggregated AS (  SELECT sm.level, sm.enrollment_month,          COUNT(DISTINCT sm.student_id) AS student_count,          SUM(sm.credits) AS total_credits,          ROUND(AVG(sm.credits), 2) AS avg_credits,          RANK() OVER (PARTITION BY sm.level ORDER BY COUNT(DISTINCT sm.student_id) DESC) AS month_rank   FROM student_metrics sm   GROUP BY sm.level, sm.enrollment_month) SELECT _LATIN2'Student Enrollment Summary' AS report_title,        a.level,        a.enrollment_month,        a.student_count,        a.total_credits,        a.avg_credits,        IF(a.month_rank <= 3, 'high', 'low') AS activity_level FROM aggregated a WHERE a.month_rank <= 5 ORDER BY a.level, a.enrollment_month DESC"
+  },
+  {
+    "db": "election_voting_data_and_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 3,
+    "sql": "SELECT SUM(ballots_cast) AS total_ballots, AVG(COALESCE(votes, 0)) AS avg_votes FROM voting_data WHERE precinct_id = 1 AND voting_status = 'confirmed'"
+  },
+  {
+    "db": "election_voting_data_and_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 16,
+    "sql": "SELECT vd.voting_data_id, encode(sha256(c.candidate_name::bytea), 'hex') AS name_hash, (CASE WHEN vd.ballots_cast > 800 THEN true ELSE false END) AS high_turnout FROM voting_data vd INNER JOIN candidates c ON vd.candidate_id = c.candidate_id WHERE vd.voting_date = '2023-11-07'"
+  },
+  {
+    "db": "electrical_and_sensor_data_monitoring",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 5,
+    "sql": "SELECT \"sensor_type_name\", NVL(\"description\", 'No description available') AS \"description\" FROM \"sensor_types\" ORDER BY \"sensor_type_name\" ASC"
+  },
+  {
+    "db": "electrical_and_sensor_data_monitoring",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 9,
+    "sql": "SELECT \"s\".\"sensor_id\", \"s\".\"serial_number\", \"s\".\"sensor_type\", TO_CHAR(TO_DATE(\"s\".\"installation_date\", 'YYYY-MM-DD'), 'IW') AS \"install_week\" FROM \"sensors\" \"s\" WHERE \"s\".\"site_id\" IN (SELECT \"es\".\"site_id\" FROM \"energy_sites\" \"es\" WHERE \"es\".\"capacity\" >= 500) AND \"s\".\"status\" = 'active' ORDER BY \"install_week\""
+  },
+  {
+    "db": "electrical_component_specifications_and_performance_metrics",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 1,
+    "sql": "SELECT component_id, component_name, manufacturer, part_number FROM components ORDER BY component_id ASC NULLS LAST"
+  },
+  {
+    "db": "electrical_component_specifications_and_performance_metrics",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 31,
+    "sql": "WITH access_stats AS (SELECT al.component_id, c.component_name, COUNT(*) AS total_accesses, LOG(COUNT(*) + 1) AS log_access, GREATEST(COUNT(*), (SELECT AVG(cnt) FROM (SELECT COUNT(*) AS cnt FROM access_logs GROUP BY component_id) sub), NULL) AS effective_count, TO_CHAR(al.access_date, 'Day, DD Month YYYY HH12:MI AM') AS formatted_date FROM access_logs al INNER JOIN components c ON al.component_id = c.component_id GROUP BY al.component_id, c.component_name, al.access_date) SELECT access_stats.component_id, access_stats.component_name, ROUND(AVG(access_stats.log_access)::numeric, 4) AS avg_log_access, SUM(CASE WHEN access_stats.effective_count IS NULL THEN 1 ELSE 0 END) AS null_effective_count, TO_CHAR(MIN(al.access_date), 'TMDay') AS first_access_day FROM access_stats INNER JOIN access_logs al ON access_stats.component_id = al.component_id GROUP BY access_stats.component_id, access_stats.component_name ORDER BY avg_log_access DESC NULLS LAST"
+  },
+  {
+    "db": "electrical_measurements_and_energy_monitoring",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 3,
+    "sql": "SELECT severity, COUNT(*) AS alert_count FROM alerts WHERE resolved_by = 1 GROUP BY severity ORDER BY alert_count DESC"
+  },
+  {
+    "db": "electrical_measurements_and_energy_monitoring",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 36,
+    "sql": "WITH device_profiles AS (SELECT d.device_id, d.device_name, ep.profile_name, ep.start_date, ep.end_date, DATE_ADD(ep.start_date, INTERVAL 1 DAY_MICROSECOND) AS adjusted_start, LAST_DAY(ep.start_date) AS profile_month, (d.device_id & 1) AS device_bit0 FROM devices d INNER JOIN energy_profiles ep ON d.device_id = ep.device_id WHERE ep.start_date >= '2024-01-01'), profile_measurements AS (SELECT dp.device_name, dp.profile_name, dp.adjusted_start, dp.profile_month, m.irms, m.vrms, m.prms, m.timestamp, RANK() OVER (PARTITION BY dp.device_id ORDER BY m.timestamp) AS measure_rank FROM device_profiles dp INNER JOIN measurements m ON dp.device_id = m.device_id AND m.timestamp BETWEEN dp.adjusted_start AND dp.end_date), aggregated AS (SELECT pm.profile_name, pm.profile_month, COUNT(*) AS total_measures, AVG(pm.prms) AS avg_power, AVG(pm.irms) AS avg_current, SUM(CASE WHEN pm.measure_rank = 1 THEN 1 ELSE 0 END) AS first_measure_count FROM profile_measurements pm GROUP BY pm.profile_name, pm.profile_month) SELECT profile_name, DATE_FORMAT(profile_month, '%Y-%m') AS month_label, total_measures, avg_power, avg_current, first_measure_count, RANK() OVER (ORDER BY avg_power DESC) AS power_rank FROM aggregated ORDER BY month_label, power_rank"
+  },
+  {
+    "db": "emotion_recognition_and_sentiment_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 3,
+    "sql": "SELECT m.model_name, mp.accuracy / 100.0 AS accuracy_ratio FROM models m JOIN model_performance mp ON m.model_id = mp.model_id WHERE mp.accuracy > 0.85 ORDER BY mp.accuracy DESC"
+  },
+  {
+    "db": "emotion_recognition_and_sentiment_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Medium",
+    "query_id": 8,
+    "sql": "SELECT mp1.model_id, mp2.model_id, (mp1.accuracy / NULLIF(mp2.accuracy, 0)) AS accuracy_ratio, COALESCE(mp1.accuracy / NULLIF(mp2.accuracy, 0), 0) AS safe_ratio FROM model_performance mp1 CROSS JOIN model_performance mp2 WHERE mp1.model_id < mp2.model_id AND mp2.accuracy IS NOT NULL"
+  },
+  {
+    "db": "employee_information_and_company_management",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 19,
+    "sql": "SELECT bu.business_unit_name, POINT(bu.num_employees, bu.budget) AS unit_point, jsonb_path_exists(to_jsonb(c.*), '$.industry ? (@ == \"Technology\")') AS is_tech_company FROM business_units bu INNER JOIN companies c ON bu.company_id = c.company_id INNER JOIN employees e ON c.company_id = e.company_id AND bu.business_unit_id = e.business_unit_id WHERE bu.budget > 2000000.0 GROUP BY bu.business_unit_name, bu.num_employees, bu.budget, c.company_id, c.company_name, c.website, c.headquarters, c.industry, c.founded_year, c.ceo_name, c.ceo_email, c.num_employees, c.revenue, c.stock_ticker"
+  },
+  {
+    "db": "employee_information_and_company_management",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 36,
+    "sql": "WITH company_stats AS (\n  SELECT c.company_id,\n         c.company_name,\n         c.revenue,\n         c.num_employees,\n         c.founded_year,\n         LOG(c.revenue) AS log_revenue,\n         GREATEST(c.revenue / c.num_employees, (SELECT AVG(c2.revenue / c2.num_employees) FROM companies c2 WHERE c2.industry = c.industry), NULL) AS effective_per_capita\n  FROM companies c\n),\nranked_companies AS (\n  SELECT cs.*,\n         WIDTH_BUCKET(cs.revenue, 5000000.0, 500000000.0, 10) AS revenue_bucket,\n         TO_CHAR(MAKE_DATE(cs.founded_year, 1, 1), 'WW') AS founded_week\n  FROM company_stats cs\n)\nSELECT rc.company_name,\n       rc.revenue,\n       rc.num_employees,\n       ROUND(rc.log_revenue::numeric, 4) AS log_revenue,\n       rc.effective_per_capita,\n       rc.revenue_bucket,\n       rc.founded_week,\n       COUNT(*) OVER (PARTITION BY rc.revenue_bucket) AS bucket_count\nFROM ranked_companies rc\nORDER BY rc.revenue DESC"
+  },
+  {
+    "db": "employee_management_and_organization",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 5,
+    "sql": "SELECT first_name, SUBSTRING(last_name FROM 1 FOR 10) AS short_last_name, email FROM employees ORDER BY last_name"
+  },
+  {
+    "db": "employee_management_and_organization",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 32,
+    "sql": "SELECT d.department_name, COUNT(*) FILTER (WHERE pr.rating = 'Outstanding' OR pr.rating = 'Exceeds Expectations') AS positive_reviews, COUNT(*) FILTER (WHERE pr.rating = 'Needs Improvement') AS negative_reviews, EXTRACT(DAY FROM CURRENT_DATE) AS current_day_of_month FROM performance_reviews pr INNER JOIN employees e ON pr.employee_id = e.employee_id INNER JOIN employee_departments ed ON e.employee_id = ed.employee_id INNER JOIN departments d ON ed.department_id = d.department_id WHERE pr.review_date >= '2023-01-01' GROUP BY d.department_name ORDER BY positive_reviews DESC"
+  },
+  {
+    "db": "employee_satisfaction_and_performance_analysis",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 4,
+    "sql": "SELECT employee_name, SUBSTRING(employee_email, LOCATE('@', employee_email) + 1) AS email_domain FROM employees WHERE employee_email LIKE '%@techcorp.com'"
+  },
+  {
+    "db": "employee_satisfaction_and_performance_analysis",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 34,
+    "sql": "SELECT d.department_name, d.department_budget, accident_stats.avg_cost, ROUND((accident_stats.avg_cost / d.department_budget) * 100, 2) AS cost_pct FROM departments d INNER JOIN (SELECT e.department_id, AVG(wa.accident_cost) AS avg_cost, COUNT(*) AS accident_count FROM work_accidents wa INNER JOIN employees e ON wa.employee_id = e.employee_id GROUP BY e.department_id HAVING AVG(wa.accident_cost) > 500) accident_stats ON d.department_id = accident_stats.department_id WHERE accident_stats.avg_cost > 0 AND MID(d.department_name, 1, 3) <> 'Non' ORDER BY cost_pct DESC"
+  },
+  {
+    "db": "fashion_and_apparel_sizing_15400",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 28,
+    "sql": "SELECT p.product_name, COALESCE(ps.stock_quantity, 0) AS available_stock, YEAR(p.created_at) AS creation_year FROM products p LEFT JOIN product_sizes ps ON p.product_id = ps.product_id WHERE COALESCE(ps.stock_quantity, 0) < 150 AND YEAR(p.created_at) >= 2023 ORDER BY available_stock ASC, creation_year DESC"
+  },
+  {
+    "db": "fashion_and_apparel_sizing_15400",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 36,
+    "sql": "WITH variant_json AS (SELECT pv.product_id, ANY_VALUE(pv.variant_value) AS sample_variant, JSON_EXTRACT(CONCAT('{\"variants\":[{\"name\":\"', pv.variant_name, '\",\"value\":\"', pv.variant_value, '\"}]}'), '$.variants[0].name') AS variant_json_path, LENGTH(pv.variant_value) AS variant_value_length FROM product_variants pv GROUP BY pv.product_id, pv.variant_name, pv.variant_value), ranked_variants AS (SELECT vj.*, p.product_name, p.product_type, YEAR(p.created_at) AS creation_year, RANK() OVER (PARTITION BY vj.product_id ORDER BY vj.variant_value_length DESC) AS length_rank FROM variant_json vj INNER JOIN products p ON vj.product_id = p.product_id) SELECT rv.product_type, rv.creation_year, ANY_VALUE(rv.product_name) AS any_product_name, ANY_VALUE(rv.variant_json_path) AS any_json_path, SUM(CASE WHEN rv.length_rank = 1 THEN 1 ELSE 0 END) AS longest_variant_count FROM ranked_variants rv GROUP BY rv.product_type, rv.creation_year ORDER BY rv.creation_year DESC, longest_variant_count DESC"
+  },
+  {
+    "db": "fashion_and_apparel_sizing_15400",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 38,
+    "sql": "WITH high_value_products AS (SELECT p.product_id, p.product_name, p.price, p.product_type, LOG(p.price) AS log_price, LENGTH(p.product_name) AS name_length, GREATEST(p.price, (SELECT MAX(p2.price) FROM products p2 WHERE p2.product_type = p.product_type), NULL) AS max_type_price, DATE_FORMAT(p.created_at, '%W, %M %d, %Y %h:%i %s %p') AS full_timestamp FROM products p WHERE p.price > 50), low_value_products AS (SELECT p.product_id, p.product_name, p.price, p.product_type, LOG(p.price) AS log_price, LENGTH(p.product_name) AS name_length, GREATEST(p.price, (SELECT MAX(p2.price) FROM products p2 WHERE p2.product_type = p.product_type), NULL) AS max_type_price, DATE_FORMAT(p.created_at, '%W, %M %d, %Y %h:%i %s %p') AS full_timestamp FROM products p WHERE p.price <= 50), combined AS (SELECT * FROM high_value_products UNION ALL SELECT * FROM low_value_products) SELECT c.product_type, COUNT(*) AS total_products, AVG(c.log_price) AS avg_log_price, AVG(c.name_length) AS avg_name_length, SUM(CASE WHEN c.max_type_price IS NULL THEN 1 ELSE 0 END) AS null_max_count, ANY_VALUE(c.full_timestamp) AS sample_timestamp FROM combined c GROUP BY c.product_type ORDER BY avg_log_price DESC"
+  },
+  {
+    "db": "financial_market_analysis_and_target_price_prediction",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 26,
+    "sql": "SELECT u.user_id, u.username, AVG(s.session_duration) AS avg_session_minutes, COUNT(*) FILTER (WHERE s.session_duration > (SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY session_duration) FROM sessions)) AS above_median_sessions, (CURRENT_DATE - MIN((s.login_time)::TIMESTAMP)::DATE)::INTEGER AS days_since_first_login FROM users u INNER JOIN sessions s ON u.user_id = s.user_id GROUP BY u.user_id, u.username HAVING COUNT(*) > 1 ORDER BY avg_session_minutes DESC NULLS LAST"
+  },
+  {
+    "db": "financial_market_analysis_and_target_price_prediction",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 44,
+    "sql": "WITH months AS (\n  SELECT gs::DATE AS month_start,\n         TO_CHAR(gs, 'Month YYYY') AS month_label\n  FROM generate_series(\n    DATE_TRUNC('year', CURRENT_DATE)::DATE,\n    (DATE_TRUNC('year', CURRENT_DATE) + INTERVAL '11 months')::DATE,\n    INTERVAL '1 month'\n  ) AS gs\n),\nmonthly_trades AS (\n  SELECT DATE_TRUNC('month', TO_DATE(t.trade_date, 'YYYY-MM-DD'))::DATE AS trade_month,\n         s.sector,\n         SUM(t.trade_price * t.volume) AS total_trade_value,\n         COUNT(DISTINCT t.stock_id) FILTER (WHERE t.trade_type = 'Buy') AS buy_stock_count,\n         SUM(t.volume) FILTER (WHERE t.trade_type = 'Sell') AS sell_volume\n  FROM trading_history t\n  INNER JOIN stocks s ON t.stock_id = s.stock_id\n  GROUP BY trade_month, s.sector\n)\nSELECT m.month_label, mt.sector,\n       COALESCE(mt.total_trade_value, 0) AS total_trade_value,\n       COALESCE(mt.buy_stock_count, 0)::INTEGER AS buy_stock_count,\n       COALESCE(mt.sell_volume, 0) AS sell_volume,\n       TO_CHAR(m.month_start, 'Day, DD Month YYYY') AS full_date\nFROM months m\nLEFT JOIN monthly_trades mt ON mt.trade_month = m.month_start\nORDER BY m.month_start, mt.sector"
+  },
+  {
+    "db": "financial_market_data_analysis_758074",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 19,
+    "sql": "SELECT u.user_name, i.instrument_name, DAYOFYEAR(STR_TO_DATE(al.access_date, '%Y-%m-%d')) AS day_of_year, DATE_FORMAT(STR_TO_DATE(al.access_date, '%Y-%m-%d'), '%W, %M %e, %Y') AS access_date_formatted FROM access_logs al INNER JOIN users u ON al.user_id = u.user_id INNER JOIN instruments i ON al.instrument_id = i.instrument_id WHERE u.user_name LIKE '%davis%' AND DAYOFYEAR(STR_TO_DATE(al.access_date, '%Y-%m-%d')) > 60 ORDER BY al.access_date DESC LIMIT 5"
+  },
+  {
+    "db": "financial_market_data_analysis_758074",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 24,
+    "sql": "SELECT u.user_name, p.portfolio_name, SUM(IF(pi.allocation > 0.7, pi.allocation, 0)) AS high_allocation_sum, DAYOFYEAR(STR_TO_DATE(p.created_at, '%Y-%m-%d %H:%i:%s')) AS creation_day_of_year FROM users u INNER JOIN portfolios p ON u.user_id = p.user_id INNER JOIN portfolio_instruments pi ON p.portfolio_id = pi.portfolio_id GROUP BY u.user_id, u.user_name, p.portfolio_id, p.portfolio_name, p.created_at HAVING high_allocation_sum > 0.5 ORDER BY high_allocation_sum DESC"
+  },
+  {
+    "db": "financial_market_data_and_analytics_220353",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 16,
+    "sql": "SELECT s.num AS `rank`, IFNULL(i.market_cap, 0) AS market_cap_adjusted, i.instrument_name FROM (SELECT 1 AS num UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5) AS s LEFT JOIN instruments i ON s.num <= 5 ORDER BY s.num"
+  },
+  {
+    "db": "financial_market_data_and_analytics_220353",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 30,
+    "sql": "SELECT e.exchange_name, CONCAT('Asia/', SUBSTRING(e.timezone, 7)) AS adjusted_timezone, CONCAT('POINT(', SUBSTRING_INDEX(e.geo_point, ',', 1), ' ', SUBSTRING_INDEX(e.geo_point, ',', -1), ')') AS geo_point_wkt, DATE_ADD(m.event_timestamp, INTERVAL 1 HOUR_MINUTE) AS shifted_timestamp FROM exchanges e INNER JOIN market_data m ON e.exchange_id = m.exchange_id WHERE e.location LIKE '%Japan%' OR e.location LIKE '%China%'"
+  },
+  {
+    "db": "financial_market_data_tracking_and_analysis_952272",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 3,
+    "sql": "SELECT \"symbol\", \"company_name\", COALESCE(\"market_cap\", 0) AS market_cap_value FROM \"stocks\" WHERE \"sector\" = 'Technology' ORDER BY \"market_cap\" DESC"
+  },
+  {
+    "db": "financial_market_data_tracking_and_analysis_952272",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 36,
+    "sql": "SELECT md.stock_id, s.symbol, md.date, md.close,\n       AVG(md.close) OVER (PARTITION BY md.stock_id ORDER BY md.date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS rolling_avg_5,\n       LOG(md.close) AS log_close,\n       CASE WHEN md.high > 500 THEN 1 ELSE 0 END AS high_price_flag\nFROM market_data md\nJOIN stocks s ON md.stock_id = s.stock_id\nWHERE md.date >= '2024-01-01' AND md.date <= '2024-12-31'\n  AND md.stock_id IN (SELECT stock_id FROM stocks WHERE symbol = ANY(ARRAY['NVDA', 'MSFT']))\nORDER BY md.stock_id, md.date"
+  },
+  {
+    "db": "financial_performance_and_asset_management",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 11,
+    "sql": "SELECT fr.report_id, fr.ticker, DATE_FORMAT(fr.report_date, '%Y-%m') AS report_month, IFNULL(u.user_name, 'Not Approved') AS approver_name FROM financial_reports fr LEFT JOIN users u ON fr.approved_by = u.user_id WHERE fr.status = 'published' ORDER BY fr.report_date"
+  },
+  {
+    "db": "financial_performance_and_asset_management",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 22,
+    "sql": "SELECT fr.ticker, fr.report_date, DAYOFWEEK(STR_TO_DATE(fr.report_date, '%Y-%m-%d')) AS day_of_week, fr.fiscal_period FROM financial_reports fr WHERE DAYOFWEEK(STR_TO_DATE(fr.report_date, '%Y-%m-%d')) BETWEEN 2 AND 6 ORDER BY fr.report_date"
+  },
+  {
+    "db": "fitness_and_activity_tracking_448431",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 6,
+    "sql": "SELECT a.activity_id, a.activity_type, MAKETIME(HOUR(a.start_time), MINUTE(a.start_time), SECOND(a.start_time)) AS start_time_only FROM activities a INNER JOIN devices d ON a.device_id = d.device_id WHERE a.heart_rate_avg BETWEEN 100 AND 160 ORDER BY a.start_time DESC"
+  },
+  {
+    "db": "fitness_and_activity_tracking_448431",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 14,
+    "sql": "SELECT u.first_name, u.last_name, n.notification_type, n.notification_text, MAKETIME(EXTRACT(HOUR FROM n.read_at), EXTRACT(MINUTE FROM n.read_at), EXTRACT(SECOND FROM n.read_at)) AS read_time FROM users u INNER JOIN notifications n ON u.user_id = n.user_id WHERE n.is_read = 1 AND n.read_at IS NOT NULL ORDER BY read_time"
+  },
+  {
+    "db": "food_service_and_meal_management",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 9,
+    "sql": "SELECT week, IFNULL(COUNT(order_id), 0) AS order_count FROM orders WHERE order_date > DATE_ADD('2023-04-01', INTERVAL 3 DAY) GROUP BY week HAVING order_count > 0 ORDER BY week"
+  },
+  {
+    "db": "food_service_and_meal_management",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 11,
+    "sql": "SELECT VERSION() AS db_version, DATE_FORMAT(NOW(), '%Y-%m-%d') AS `current_date`"
+  },
+  {
+    "db": "footwear_size_mapping_and_retail_management",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 1,
+    "sql": "SELECT inventory_id, product_id, stock_level, DATE_FORMAT(last_updated, '%Y-%m-%d %H:%i:%s') AS formatted_update FROM inventory WHERE stock_level < 30 ORDER BY stock_level ASC LIMIT 5"
+  },
+  {
+    "db": "footwear_size_mapping_and_retail_management",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 4,
+    "sql": "SELECT feedback_id, CONCAT(SUBSTRING(feedback_text, 1, 3), '*****', SUBSTRING(feedback_text, 9)) AS masked_feedback, created_at FROM feedback WHERE resolution_status = 'Open' ORDER BY created_at ASC"
+  },
+  {
+    "db": "game_performance_metrics_across_different_algorithms",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 2,
+    "sql": "SELECT AVG(COALESCE(\"score\", 0)) AS avg_score, SUM(\"training_time\") AS total_training_time FROM \"performance_metrics\" WHERE \"game_id\" = 1"
+  },
+  {
+    "db": "game_performance_metrics_across_different_algorithms",
+    "dialect": "PostgreSQL",
+    "difficulty": "Medium",
+    "query_id": 19,
+    "sql": "SELECT av.variant_name, AVG(vp.score) AS avg_score FROM algorithm_variants av INNER JOIN variant_performance vp ON av.variant_id = vp.variant_id WHERE vp.score IS NOT NULL GROUP BY av.variant_id, av.variant_name ORDER BY avg_score DESC LIMIT 3"
+  },
+  {
+    "db": "gaming_statistics_and_analytics",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 9,
+    "sql": "SELECT gs.table_number, SUM(gs.total_deaths) AS total_deaths FROM game_statistics gs WHERE gs.table_number % 2 = 0 GROUP BY gs.table_number ORDER BY gs.table_number"
+  },
+  {
+    "db": "gaming_statistics_and_analytics",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 26,
+    "sql": "SELECT SCHEMA() AS current_db, sq.server_id, sq.server_name, sq.server_type, CONVERT(sq.server_name USING utf8mb4) AS utf8_name, sq.avg_kc, CUME_DIST() OVER (ORDER BY sq.avg_kc DESC) AS kc_percentile FROM (SELECT gs.server_id, gs.server_name, gs.server_type, AVG(gst.average_kc_per_player) AS avg_kc FROM game_servers gs INNER JOIN game_statistics gst ON gs.server_id = gst.server_id WHERE gst.total_kc > 0 GROUP BY gs.server_id, gs.server_name, gs.server_type HAVING COUNT(gst.stat_id) >= 1) sq WHERE sq.server_type IN ('public', 'private') ORDER BY kc_percentile"
+  },
+  {
+    "db": "genomic_expression_data_analysis_493598",
+    "dialect": "Oracle",
+    "difficulty": "Extra",
+    "query_id": 27,
+    "sql": "WITH project_stats AS (SELECT p.\"project_id\", p.\"project_name\", COUNT(DISTINCT d.\"dataset_id\") AS \"dataset_count\", MAX(d.\"upload_date\") AS \"latest_upload\", COUNT(DISTINCT res.\"gene_id\") AS \"unique_genes\", TRUNC(AVG(res.\"effect_size\"), 4) AS \"avg_effect_size\" FROM \"projects\" p LEFT OUTER JOIN \"collaborations\" c ON p.\"project_id\" = c.\"project_id\" LEFT OUTER JOIN \"datasets\" d ON c.\"user_id\" = d.\"user_id\" LEFT OUTER JOIN \"analyses\" a ON d.\"dataset_id\" = a.\"dataset_id\" LEFT OUTER JOIN \"results\" res ON a.\"analysis_id\" = res.\"analysis_id\" GROUP BY p.\"project_id\", p.\"project_name\"), project_ranked AS (SELECT ps.*, RANK() OVER (ORDER BY ps.\"dataset_count\" DESC, ps.\"avg_effect_size\" DESC) AS \"project_rank\" FROM project_stats ps WHERE ps.\"dataset_count\" > 0) SELECT pr.\"project_name\", pr.\"dataset_count\", pr.\"unique_genes\", pr.\"avg_effect_size\", TO_CHAR(pr.\"latest_upload\", 'Day, Month DD, YYYY HH12:MI AM') AS \"formatted_upload\", STATS_MODE(g.\"length\") AS \"common_gene_length\" FROM project_ranked pr INNER JOIN \"genes\" g ON 1=1 WHERE pr.\"project_rank\" <= 5 GROUP BY pr.\"project_name\", pr.\"dataset_count\", pr.\"unique_genes\", pr.\"avg_effect_size\", pr.\"latest_upload\", pr.\"project_rank\" ORDER BY pr.\"project_rank\""
+  },
+  {
+    "db": "genomic_expression_data_analysis_493598",
+    "dialect": "Oracle",
+    "difficulty": "Extra",
+    "query_id": 28,
+    "sql": "WITH \"pathway_members\" (\"gene_id\", \"pathway_id\", \"depth\") AS (SELECT gpm.\"gene_id\", gpm.\"pathway_id\", 1 FROM \"gene_pathway_memberships\" gpm UNION ALL SELECT pm.\"gene_id\", pm.\"pathway_id\", pm.\"depth\" + 1 FROM \"pathway_members\" pm WHERE pm.\"depth\" < 2), \"significant_genes\" AS (SELECT ed.\"gene_id\", ed.\"log2fc\", ed.\"pval\" FROM \"expression_data\" ed WHERE ed.\"log2fc\" > 0.5 AND ed.\"pval\" < 0.05), \"pathway_analysis\" AS (SELECT pw.\"pathway_id\", pw.\"name\" AS \"pathway_name\", COUNT(DISTINCT sg.\"gene_id\") AS \"sig_gene_count\", MEDIAN(r.\"effect_size\") AS \"median_effect_size\" FROM \"pathways\" pw INNER JOIN \"pathway_members\" pm ON pw.\"pathway_id\" = pm.\"pathway_id\" INNER JOIN \"significant_genes\" sg ON pm.\"gene_id\" = sg.\"gene_id\" INNER JOIN \"results\" r ON sg.\"gene_id\" = r.\"gene_id\" GROUP BY pw.\"pathway_id\", pw.\"name\") SELECT pa.\"pathway_name\", pa.\"sig_gene_count\", pa.\"median_effect_size\" FROM \"pathway_analysis\" pa WHERE pa.\"sig_gene_count\" >= 2 ORDER BY pa.\"median_effect_size\" DESC FETCH FIRST 10 ROWS ONLY"
+  },
+  {
+    "db": "geographic_and_demographic_data_management_922384",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 5,
+    "sql": "SELECT bh.\"change_date\", bh.\"change_type\", bh.\"description\" FROM \"borough_history\" bh WHERE bh.\"change_date\" > DATE '2020-01-01' AND (INSTR(LOWER(bh.\"description\"), 'budget') > 0 OR INSTR(LOWER(bh.\"description\"), 'policy') > 0) ORDER BY bh.\"change_date\""
+  },
+  {
+    "db": "geographic_and_demographic_data_management_922384",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 26,
+    "sql": "SELECT \"n\".\"neighborhood_name\",        \"d\".\"population\",        \"d\".\"density\",        GREATEST(\"d\".\"population\", 10000) AS \"adjusted_pop\",        DECODE(SUBSTR(\"n\".\"boundary\", 1, 7), 'POLYGON', 'Polygon', 'MULTIPOLYGON', 'MultiPolygon', 'Other') AS \"boundary_type\" FROM \"neighborhoods\" \"n\" INNER JOIN \"demographics\" \"d\" ON \"n\".\"neighborhood_id\" = \"d\".\"neighborhood_id\" WHERE EXISTS (SELECT 1 FROM \"transportation\" \"t\" WHERE \"t\".\"neighborhood_id\" = \"n\".\"neighborhood_id\" AND \"t\".\"public_transit\" LIKE '%Underground%') ORDER BY \"d\".\"population\" DESC"
+  },
+  {
+    "db": "geographic_and_demographic_data_management_922384",
+    "dialect": "Oracle",
+    "difficulty": "Extra",
+    "query_id": 35,
+    "sql": "WITH \"density_metrics\" AS ( SELECT \"d\".\"neighborhood_id\", \"d\".\"population\", \"d\".\"density\", GREATEST(\"d\".\"population\", ( SELECT AVG(\"d2\".\"population\") FROM \"demographics\" \"d2\" ), NULL) AS \"adjusted_pop\", TRUNC(EXP(\"d\".\"density\" / 1000), 4) AS \"density_exp\", TRUNC(\"d\".\"population\" / \"d\".\"density\", 6) AS \"area_estimate\" FROM \"demographics\" \"d\" ), \"ranked_density\" AS ( SELECT \"dm\".\"neighborhood_id\", \"dm\".\"population\", \"dm\".\"density\", \"dm\".\"adjusted_pop\", \"dm\".\"density_exp\", \"dm\".\"area_estimate\", RANK() OVER (ORDER BY \"dm\".\"density_exp\" DESC) AS \"exp_rank\" FROM \"density_metrics\" \"dm\" ) SELECT \"rd\".\"neighborhood_id\", \"rd\".\"population\", \"rd\".\"density\", \"rd\".\"adjusted_pop\", \"rd\".\"density_exp\", \"rd\".\"area_estimate\", \"rd\".\"exp_rank\" FROM \"ranked_density\" \"rd\" WHERE \"rd\".\"exp_rank\" <= 5 ORDER BY \"rd\".\"exp_rank\""
+  },
+  {
+    "db": "global_climate_and_weather_data_monitoring",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 9,
+    "sql": "SELECT UUID() AS unique_report_id, cr.report_name, DATE_FORMAT(cr.creation_date, '%Y-%m-%d') AS formatted_date FROM climate_reports cr WHERE cr.public_access = 1 AND cr.download_count > 100 ORDER BY cr.download_count DESC"
+  },
+  {
+    "db": "global_climate_and_weather_data_monitoring",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 40,
+    "sql": "WITH event_analysis AS (  SELECT ce.event_id, ce.event_name, ce.year,          GREATEST(ce.year, (SELECT MAX(td.year) FROM temperature_data td WHERE td.country_id = (SELECT c2.country_id FROM countries c2 WHERE c2.country_name LIKE '%Brazil%')), NULL) AS effective_year,          REGEXP_REPLACE(ce.description, '[\\s]+', ' ') AS cleaned_description,          LENGTH(ce.location) AS location_byte_length   FROM climate_events ce   WHERE ce.year >= 2022), ranked_events AS (  SELECT ea.*,          RANK() OVER (PARTITION BY ea.effective_year ORDER BY ea.event_id) AS year_event_rank   FROM event_analysis ea) SELECT re.event_name, re.effective_year, re.cleaned_description, re.location_byte_length, re.year_event_rank FROM ranked_events re WHERE (re.effective_year IS NOT NULL) XOR (re.location_byte_length > 10) ORDER BY re.effective_year DESC, re.year_event_rank ASC"
+  },
+  {
+    "db": "global_economic_and_demographic_data",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 17,
+    "sql": "SELECT c.country_name,        d.income,        d.gdpppp,        DAYOFYEAR(d.created_at) AS day_of_year_created FROM countries c INNER JOIN datasets d ON c.country_id = d.country_id WHERE d.income > 10000 AND d.gdpppp IS NOT NULL ORDER BY day_of_year_created DESC"
+  },
+  {
+    "db": "global_economic_and_demographic_data",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 34,
+    "sql": "SELECT c.region, c.country_name, ASCII(LEFT(c.country_name, 1)) AS ascii_first_char, d.year_survey, DATE_FORMAT(STR_TO_DATE(CONCAT(d.year_survey, '-01-01'), '%Y-%m-%d'), '%d') AS day_format, d.income, DENSE_RANK() OVER (PARTITION BY c.region ORDER BY d.income DESC) AS income_rank FROM datasets d INNER JOIN countries c ON d.country_id = c.country_id INNER JOIN quantiles q ON d.quantile = q.quantile_number WHERE d.income > 5000 ORDER BY c.region, income_rank"
+  },
+  {
+    "db": "global_economic_and_demographic_data",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 41,
+    "sql": "WITH all_data AS (  SELECT 'dataset' AS source_type, d.dataset_id, d.income, d.gdpppp,         DATE_FORMAT(d.created_at, '%Y-%m-%d %H:%i:%s') AS formatted_date,         d.country_id   FROM datasets d   WHERE d.year_survey = 2020  UNION ALL  SELECT 'income_data' AS source_type, id.dataset_id, id.income_value, 0 AS gdpppp,         DATE_FORMAT(id.created_at, '%Y-%m-%d %H:%i:%s') AS formatted_date,         NULL AS country_id   FROM income_data id   WHERE id.income_value > 2000), combined_analysis AS (  SELECT ad.source_type, ad.income, ad.gdpppp, ad.formatted_date,         GREATEST(ad.income, ad.gdpppp, NULL) AS max_value,         TRUNCATE(ad.income / NULLIF(ad.gdpppp, 0), 2) AS ratio,         CRC32(ad.source_type) AS type_hash,         SQRT(ad.income) AS sqrt_income   FROM all_data ad) SELECT source_type,        COUNT(*) AS record_count,        TRUNCATE(AVG(ratio), 4) AS avg_ratio,        SUM(IF(max_value IS NULL, 1, 0)) AS null_max_count,        TRUNCATE(AVG(sqrt_income), 2) AS avg_sqrt_income,        NOW() AS query_timestamp FROM combined_analysis GROUP BY source_type ORDER BY avg_ratio DESC"
+  },
+  {
+    "db": "global_happiness_index_and_socioeconomic_analysis",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 5,
+    "sql": "SELECT \"h\".\"country\", \"t\".\"trust_score\", \"t\".\"government_effectiveness\" FROM \"happiness_index\" \"h\" INNER JOIN \"trust_scores\" \"t\" ON \"h\".\"index_id\" = \"t\".\"index_id\" WHERE \"t\".\"trust_score\" > 0.5 ORDER BY \"t\".\"trust_score\" DESC"
+  },
+  {
+    "db": "global_happiness_index_and_socioeconomic_analysis",
+    "dialect": "Oracle",
+    "difficulty": "Extra",
+    "query_id": 42,
+    "sql": "WITH random_sample AS (  SELECT \"h\".\"country\", \"h\".\"region\", \"f\".\"freedom_score\",          \"g\".\"generosity_score\",          \"t\".\"trust_score\",          DBMS_RANDOM.VALUE(0, 1) AS \"random_factor\"   FROM \"happiness_index\" \"h\"   INNER JOIN \"freedom_scores\" \"f\" ON \"h\".\"index_id\" = \"f\".\"index_id\"   INNER JOIN \"generosity_scores\" \"g\" ON \"h\".\"index_id\" = \"g\".\"index_id\"   INNER JOIN \"trust_scores\" \"t\" ON \"h\".\"index_id\" = \"t\".\"index_id\"), scored AS (  SELECT \"country\", \"region\",          \"freedom_score\" * \"random_factor\" AS \"adjusted_freedom\",          \"generosity_score\" * \"random_factor\" AS \"adjusted_generosity\",          \"trust_score\" * \"random_factor\" AS \"adjusted_trust\"   FROM random_sample), pivoted_scores AS (  SELECT * FROM scored   PIVOT (    AVG(\"adjusted_freedom\") AS \"freedom\",    AVG(\"adjusted_generosity\") AS \"generosity\",    AVG(\"adjusted_trust\") AS \"trust\"    FOR \"region\" IN ('Europe' AS \"europe\", 'Middle East' AS \"middle_east\")  )) SELECT \"country\",        ROUND(\"europe_freedom\", 4) AS \"europe_freedom\",        ROUND(\"europe_generosity\", 4) AS \"europe_generosity\",        ROUND(\"europe_trust\", 4) AS \"europe_trust\",        ROUND(\"middle_east_freedom\", 4) AS \"middle_east_freedom\",        ROUND(\"middle_east_generosity\", 4) AS \"middle_east_generosity\",        ROUND(\"middle_east_trust\", 4) AS \"middle_east_trust\" FROM pivoted_scores WHERE \"country\" IN ('Finland', 'Denmark', 'Iceland', 'Israel') ORDER BY \"country\""
+  },
+  {
+    "db": "golf_course_score_tracking",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 5,
+    "sql": "SELECT 'Hole ' || hole_number || ': Par ' || par || ', Difficulty ' || difficulty_rating AS hole_description, par, difficulty_rating FROM holes WHERE course_id = 1 AND par >= 4 ORDER BY hole_number"
+  },
+  {
+    "db": "golf_course_score_tracking",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 41,
+    "sql": "WITH course_analysis AS ( SELECT c.course_id, c.course_name, c.total_par, c.course_length, c.green_fee, GREATEST(c.green_fee, (SELECT AVG(c2.green_fee) FROM courses c2), NULL) AS effective_fee, LOG(c.course_length) AS log_length, TO_CHAR(CURRENT_DATE, 'Day, DD Month YYYY HH12:MI:SS AM') AS current_time_label FROM courses c ), player_round_summary AS ( SELECT p.player_id, p.player_name, COUNT(r.round_id) AS total_rounds, SUM(r.total_score_gross) AS total_gross, AVG(r.total_score_gross) AS avg_gross, MAX(r.date_played) AS last_round_date FROM players p LEFT JOIN rounds r ON p.player_id = r.player_id GROUP BY p.player_id, p.player_name ), combined_data AS ( SELECT 'Course' AS data_type, ca.course_id::TEXT AS item_id, ca.course_name AS item_name, ca.effective_fee::TEXT AS value1, ca.log_length::TEXT AS value2, ca.current_time_label AS extra_info FROM course_analysis ca UNION ALL SELECT 'Player' AS data_type, prs.player_id::TEXT AS item_id, prs.player_name AS item_name, prs.total_gross::TEXT AS value1, prs.avg_gross::TEXT AS value2, TO_CHAR(prs.last_round_date, 'Day, DD Month YYYY') AS extra_info FROM player_round_summary prs ) SELECT cd.data_type, cd.item_id, cd.item_name, cd.value1, cd.value2, cd.extra_info, e.event_config->>'format' AS event_format FROM combined_data cd LEFT JOIN events e ON cd.item_id = e.event_id::TEXT ORDER BY cd.data_type, cd.item_name"
+  },
+  {
+    "db": "healthcare_and_social_services_support_needs_assessment",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 25,
+    "sql": "SELECT hp.provider_id, hp.provider_name, YEAR(a.assessment_date) AS `assessment_year`, COUNT(*) AS `total_assessments`, ROUND(COUNT(*) * 100.0 / SUM(COUNT(*)) OVER (PARTITION BY YEAR(a.assessment_date)), 2) AS `percentage` FROM healthcare_providers hp INNER JOIN assessments a ON hp.provider_id = a.provider_id WHERE YEAR(a.assessment_date) = 2023 GROUP BY hp.provider_id, hp.provider_name, YEAR(a.assessment_date) HAVING COUNT(*) > (SELECT AVG(cnt) FROM (SELECT COUNT(*) AS cnt FROM assessments WHERE YEAR(assessment_date) = 2023 GROUP BY provider_id) AS `avg_sub`) ORDER BY total_assessments DESC"
+  },
+  {
+    "db": "healthcare_and_social_services_support_needs_assessment",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 39,
+    "sql": "WITH patient_age_groups AS (\n  SELECT p.patient_id,\n         p.patient_name,\n         DATEDIFF(CURDATE(), p.date_of_birth) / 365.0 AS age_years,\n         DATE_FORMAT(p.date_of_birth, '%j') AS day_of_year\n  FROM patients p\n  WHERE p.date_of_birth >= '1950-01-01'\n),\nassessment_summary AS (\n  SELECT a.patient_id,\n         a.assessment_date,\n         a.assessment_type,\n         ha.post_injury_need AS home_need,\n         sa.post_injury_need AS shopping_need,\n         ta.post_injury_need AS travel_need,\n         RANK() OVER (PARTITION BY DATE_FORMAT(a.assessment_date, '%Y-%m') ORDER BY a.assessment_date) AS month_seq\n  FROM assessments a\n  LEFT JOIN home_assistance ha ON a.assessment_id = ha.assessment_id\n  LEFT JOIN shopping_assistance sa ON a.assessment_id = sa.assessment_id\n  LEFT JOIN travel_assistance ta ON a.assessment_id = ta.assessment_id\n)\nSELECT 'High Need' AS need_category,\n       pag.patient_name,\n       pag.day_of_year,\n       asum.assessment_date,\n       asum.home_need,\n       asum.shopping_need,\n       asum.travel_need\nFROM patient_age_groups pag\nINNER JOIN assessment_summary asum ON pag.patient_id = asum.patient_id\nWHERE asum.home_need >= 3 OR asum.shopping_need >= 3 OR asum.travel_need >= 3\nUNION\nSELECT 'Low Need' AS need_category,\n       pag.patient_name,\n       pag.day_of_year,\n       asum.assessment_date,\n       asum.home_need,\n       asum.shopping_need,\n       asum.travel_need\nFROM patient_age_groups pag\nINNER JOIN assessment_summary asum ON pag.patient_id = asum.patient_id\nWHERE (asum.home_need < 3 OR asum.home_need IS NULL)\n  AND (asum.shopping_need < 3 OR asum.shopping_need IS NULL)\n  AND (asum.travel_need < 3 OR asum.travel_need IS NULL)\nORDER BY need_category, assessment_date"
+  },
+  {
+    "db": "healthcare_improvement_tracking_and_outcomes_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 24,
+    "sql": "SELECT i.intervention_id, i.intervention_name, BIT_OR(CASE WHEN pf.feedback_rating >= 4.5 THEN 1 ELSE 0 END) AS has_high_rating FROM interventions i JOIN patient_feedback pf ON i.intervention_id = pf.intervention_id WHERE i.administered_date >= '2024-07-01'::timestamp - INTERVAL '30 days' GROUP BY i.intervention_id, i.intervention_name HAVING BIT_OR(CASE WHEN pf.feedback_rating >= 4.5 THEN 1 ELSE 0 END) = 1"
+  },
+  {
+    "db": "healthcare_improvement_tracking_and_outcomes_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 28,
+    "sql": "WITH patient_outcomes AS (\n  SELECT\n    o.\"patient_id\",\n    o.\"intervention_id\",\n    o.\"improvement_level\",\n    TO_CHAR(o.\"next_assessment_date\", 'Day, DD Month YYYY') AS assessment_label,\n    REGEXP_REPLACE(o.\"notes\", '[\\r\\n]', ' ', 'g') AS clean_notes\n  FROM \"outcomes\" o\n  WHERE o.\"next_assessment_date\" IS NOT NULL\n),\nperiod_stats AS (\n  SELECT\n    po.\"intervention_id\",\n    po.\"assessment_label\",\n    COUNT(*) AS patient_count,\n    SUM(CASE WHEN po.\"improvement_level\" = 'Significant Improvement' THEN 1 ELSE 0 END) AS sig_improve_count,\n    GREATEST(\n      COUNT(DISTINCT po.\"patient_id\"),\n      NULL\n    ) AS distinct_patient_count\n  FROM patient_outcomes po\n  GROUP BY po.\"intervention_id\", po.\"assessment_label\"\n),\nranked_periods AS (\n  SELECT\n    \"intervention_id\",\n    \"assessment_label\",\n    \"patient_count\",\n    \"sig_improve_count\",\n    \"distinct_patient_count\",\n    RANK() OVER (\n      PARTITION BY TO_CHAR(TO_DATE(\"assessment_label\", 'Day, DD Month YYYY'), 'YYYY-MM')\n      ORDER BY \"patient_count\" DESC\n    ) AS period_rank\n  FROM period_stats\n)\nSELECT\n  rp.\"intervention_id\",\n  rp.\"assessment_label\",\n  rp.\"patient_count\",\n  rp.\"sig_improve_count\",\n  rp.\"distinct_patient_count\"\nFROM ranked_periods rp\nWHERE rp.period_rank <= 3\nORDER BY rp.\"intervention_id\", rp.period_rank"
+  },
+  {
+    "db": "healthcare_process_management_and_analytics",
+    "dialect": "PostgreSQL",
+    "difficulty": "Medium",
+    "query_id": 9,
+    "sql": "SELECT gs.hour_val, COUNT(a.activity_id) AS activity_count FROM generate_series(8, 18) AS gs(hour_val) LEFT JOIN activities a ON EXTRACT(HOUR FROM a.start_time) = gs.hour_val WHERE a.status = 'completed' OR a.status IS NULL GROUP BY gs.hour_val ORDER BY gs.hour_val"
+  },
+  {
+    "db": "healthcare_process_management_and_analytics",
+    "dialect": "PostgreSQL",
+    "difficulty": "Medium",
+    "query_id": 17,
+    "sql": "SELECT gs.registration_date, COUNT(c.case_id) AS case_count FROM generate_series('2023-10-02'::date, '2023-10-22'::date, '1 day'::interval) gs(registration_date) LEFT JOIN cases c ON gs.registration_date = c.registration_date::date GROUP BY gs.registration_date ORDER BY gs.registration_date"
+  },
+  {
+    "db": "international_trade_tariff_and_tax_data_management",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 12,
+    "sql": "SELECT be.entity_name, be.business_type, c.description, sd.rate AS special_duty_rate, sd.description AS duty_description FROM business_entities be INNER JOIN trade_transactions tt ON be.entity_id = tt.entity_id INNER JOIN commodities c ON tt.hscode = c.hscode INNER JOIN special_duties sd ON c.hscode = sd.hscode WHERE sd.expiration_date IS NULL AND sd.country_of_application = 'United States' ORDER BY be.entity_name"
+  },
+  {
+    "db": "international_trade_tariff_and_tax_data_management",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 34,
+    "sql": "WITH duty_rates AS (SELECT c.hscode, cm.country_of_origin, 'Customs' AS duty_type, c.rate, c.effective_date FROM customs_duties c INNER JOIN commodities cm ON c.hscode = cm.hscode WHERE c.country_of_application = 'United States' UNION ALL SELECT s.hscode, c2.country_of_origin, 'Special' AS duty_type, s.rate, s.effective_date FROM special_duties s INNER JOIN commodities c2 ON s.hscode = c2.hscode WHERE s.country_of_application = 'United States' UNION ALL SELECT v.hscode, c3.country_of_origin, 'VAT' AS duty_type, v.rate, v.effective_date FROM value_added_taxes v INNER JOIN commodities c3 ON v.hscode = c3.hscode WHERE v.country_of_application = 'Germany' OR v.country_of_application = 'France'), ranked_duties AS (SELECT dr.hscode, dr.country_of_origin, dr.duty_type, dr.rate, dr.effective_date, DENSE_RANK() OVER (PARTITION BY dr.hscode ORDER BY dr.rate DESC NULLS LAST) AS rate_rank, REGEXP_REPLACE(dr.duty_type, '[^a-zA-Z]', '') AS cleaned_duty_type FROM duty_rates dr WHERE dr.effective_date >= '2024-01-01' AND (dr.effective_date + INTERVAL '1 year') <= CURRENT_DATE) SELECT rd.hscode, rd.country_of_origin, rd.duty_type, rd.cleaned_duty_type, rd.rate, rd.effective_date, rd.rate_rank, TO_CHAR(rd.effective_date, 'YYYY-DDD') AS effective_day_of_year FROM ranked_duties rd WHERE rd.rate_rank <= 2 ORDER BY rd.hscode, rd.rate_rank"
+  },
+  {
+    "db": "java_collections_framework_and_concurrent_collections_overview",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 1,
+    "sql": "SELECT COUNT(*) AS total_collections, SUM(IFNULL(thread_safety, 0)) AS thread_safe_count FROM collections WHERE created_at > '2000-01-01'"
+  },
+  {
+    "db": "java_collections_framework_and_concurrent_collections_overview",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 2,
+    "sql": "SELECT CONCAT(class_name, ' - ', use_cases) AS description FROM collections WHERE class_name LIKE '%List%'"
+  },
+  {
+    "db": "jewelry_sizing_and_measurement_data",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 4,
+    "sql": "SELECT \"inventory_id\", \"product_id\", DECODE(SIGN(\"quantity_available\" - 0), 1, 'Yes', 0, 'No', -1, 'No') AS \"is_available\" FROM \"inventory\" WHERE \"quantity_available\" > 0"
+  },
+  {
+    "db": "jewelry_sizing_and_measurement_data",
+    "dialect": "Oracle",
+    "difficulty": "Extra",
+    "query_id": 26,
+    "sql": "SELECT p.\"product_id\", p.\"product_name\", p.\"category\", p.\"price\",\n       inv.\"quantity_available\", inv.\"reorder_threshold\",\n       pr.\"promotion_description\", pr.\"discount_percentage\",\n       CAST(p.\"price\" * (1 - pr.\"discount_percentage\" / 100) AS NUMBER) AS discounted_price_int,\n       CASE WHEN inv.\"quantity_available\" < inv.\"reorder_threshold\" THEN 'Reorder' ELSE 'Sufficient' END AS stock_status,\n       RANK() OVER (PARTITION BY p.\"category\" ORDER BY inv.\"quantity_available\" ASC) AS rank_by_stock\nFROM \"products\" p\nLEFT JOIN \"inventory\" inv ON p.\"product_id\" = inv.\"product_id\"\nLEFT JOIN \"promotions\" pr ON p.\"product_id\" = pr.\"product_id\"\n  AND pr.\"start_date\" <= CURRENT_DATE\n  AND pr.\"end_date\" >= CURRENT_DATE\nORDER BY p.\"category\" ASC, rank_by_stock ASC"
+  },
+  {
+    "db": "job_market_and_recruitment_analytics",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 2,
+    "sql": "SELECT company_name, CAST(employee_count AS SIGNED INTEGER) AS emp_count_signed FROM companies"
+  },
+  {
+    "db": "job_market_and_recruitment_analytics",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 34,
+    "sql": "WITH company_hiring AS (SELECT c.company_id, c.company_name, c.industry_id, c.employee_count, (SELECT COUNT(*) FROM jobs j WHERE j.company_id = c.company_id AND j.posted_date >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH)) AS recent_job_count, (SELECT COUNT(*) FROM job_applicants ja INNER JOIN jobs j2 ON ja.job_id = j2.job_id WHERE j2.company_id = c.company_id) AS total_applicants, (SELECT MAX(j3.posted_date) FROM jobs j3 WHERE j3.company_id = c.company_id) AS last_job_posted, c.employee_count DIV GREATEST(1, (SELECT COUNT(*) FROM jobs j4 WHERE j4.company_id = c.company_id)) AS employees_per_job FROM companies c WHERE c.is_verified = 1), ranked_companies AS (SELECT ch.*, RANK() OVER (ORDER BY ch.recent_job_count DESC) AS hiring_rank, RANK() OVER (ORDER BY ch.total_applicants DESC) AS popularity_rank FROM company_hiring ch) SELECT rc.company_name, rc.employee_count, rc.recent_job_count, rc.total_applicants, rc.last_job_posted, rc.employees_per_job, rc.hiring_rank, rc.popularity_rank FROM ranked_companies rc WHERE rc.hiring_rank <= 5 OR rc.popularity_rank <= 5 ORDER BY rc.hiring_rank, rc.popularity_rank"
+  },
+  {
+    "db": "league_of_legends_match_data_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 2,
+    "sql": "SELECT tournament_name || ': ' || location AS tournament_info FROM tournaments WHERE prize_pool > 200000"
+  },
+  {
+    "db": "league_of_legends_match_data_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 5,
+    "sql": "SELECT match_id, total_gold, towers_destroyed FROM blue_team_statistics ORDER BY total_gold DESC LIMIT 3"
+  },
+  {
+    "db": "manufacturing_components_and_specifications",
+    "dialect": "PostgreSQL",
+    "difficulty": "Medium",
+    "query_id": 14,
+    "sql": "SELECT c.part_no, c.material, i.quantity_in_stock, i.reorder_level, COALESCE(c.id_depth, 0) AS effective_depth FROM components c INNER JOIN inventory i ON c.part_no = i.part_no WHERE i.quantity_in_stock < i.reorder_level * 2 ORDER BY i.quantity_in_stock ASC NULLS LAST"
+  },
+  {
+    "db": "manufacturing_components_and_specifications",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 34,
+    "sql": "SELECT c.part_no, TRIM(LEADING ' ' FROM c.material) AS clean_material, i.quantity_in_stock, i.reserved_quantity, (i.reserved_quantity::NUMERIC / NULLIF(i.quantity_in_stock, 0) * 100)::NUMERIC(10,2) AS reserved_pct, COUNT(*) FILTER (WHERE o.status = 'pending') AS pending_order_count FROM components c INNER JOIN inventory i ON c.part_no = i.part_no LEFT JOIN orders o ON c.part_no = o.part_no WHERE c.status = 'active' GROUP BY c.part_no, c.material, i.quantity_in_stock, i.reserved_quantity HAVING (i.reserved_quantity::NUMERIC / NULLIF(i.quantity_in_stock, 0) * 100) > 10 ORDER BY reserved_pct DESC NULLS LAST"
+  },
+  {
+    "db": "material_specifications_and_compliance_tracking",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 3,
+    "sql": "SELECT first_name || ' ' || last_name AS full_name, email FROM users WHERE email ILIKE '%@EXAMPLE.COM'"
+  },
+  {
+    "db": "material_specifications_and_compliance_tracking",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 44,
+    "sql": "WITH material_compliance AS (\n  SELECT m.material_id,\n         m.material_name,\n         m.material_type,\n         m.shelf_life,\n         cr.compliance_status,\n         qc.result AS quality_result,\n         VARIANCE(m.shelf_life) OVER (PARTITION BY m.material_type) AS shelf_life_variance\n  FROM materials m\n  LEFT JOIN compliance_records cr ON m.material_id = cr.material_id\n  LEFT JOIN quality_checks qc ON m.material_id = qc.material_id\n),\nfiltered_materials AS (\n  SELECT material_id,\n         material_name,\n         material_type,\n         shelf_life,\n         compliance_status,\n         quality_result,\n         shelf_life_variance,\n         REGEXP_REPLACE(material_name, '[^a-zA-Z0-9]', '-') AS sanitized_name\n  FROM material_compliance\n  WHERE material_type IN ('Aluminum Alloy', 'Carbon Fiber Composite')\n)\nSELECT fm.material_name,\n       fm.material_type,\n       fm.shelf_life,\n       fm.compliance_status,\n       fm.quality_result,\n       fm.shelf_life_variance,\n       fm.sanitized_name,\n       COALESCE(NULLIF(fm.compliance_status, 'Compliant'), 'Needs Review') AS compliance_category\nFROM filtered_materials fm\nORDER BY fm.shelf_life DESC"
+  },
+  {
+    "db": "ml_model_eval_and_perf_tracking_895401",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 12,
+    "sql": "SELECT \"m\".\"model_name\", \"m\".\"model_type\", \"e\".\"score\", \"e\".\"confidence\" FROM \"models\" \"m\" INNER JOIN \"evaluations\" \"e\" ON \"m\".\"model_id\" = \"e\".\"model_id\" WHERE EXISTS (SELECT 1 FROM \"results\" \"r\" WHERE \"r\".\"evaluation_id\" = \"e\".\"evaluation_id\" AND \"r\".\"metric\" = 'accuracy') AND EXTRACT(MONTH FROM \"e\".\"created_at\") = 6 ORDER BY \"e\".\"score\" DESC"
+  },
+  {
+    "db": "ml_model_eval_and_perf_tracking_895401",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 18,
+    "sql": "SELECT \"e\".\"evaluation_id\", \"e\".\"status\", NVL(\"e\".\"end_time\", SYSTIMESTAMP) AS \"effective_end\", (EXTRACT(DAY FROM NVL(\"e\".\"end_time\", SYSTIMESTAMP) - \"e\".\"start_time\")) AS \"duration_days\" FROM \"evaluations\" \"e\" WHERE \"e\".\"start_time\" >= TIMESTAMP '2023-06-01 00:00:00' AND \"e\".\"score\" IS NOT NULL ORDER BY \"duration_days\" DESC"
+  },
+  {
+    "db": "municipal_meeting_management_and_recording_system",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 27,
+    "sql": "SELECT m.meeting_id,        m.name,        ROUND(f.avg_rating, 2) AS avg_rating,        f.avg_rating / 2 AS half_rating,        CASE WHEN f.avg_rating > 3.5 THEN 'high' ELSE 'low' END AS rating_category FROM (SELECT meeting_id, AVG(CAST(rating AS DECIMAL(10,2))) AS avg_rating FROM feedback GROUP BY meeting_id) f INNER JOIN meetings m ON m.meeting_id = f.meeting_id WHERE f.avg_rating / 2 > 1.5 ORDER BY avg_rating DESC"
+  },
+  {
+    "db": "municipal_meeting_management_and_recording_system",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 29,
+    "sql": "WITH agenda_analysis AS (  SELECT a.agenda_id, a.meeting_id, a.agenda_items,          LENGTH(a.agenda_items) AS agenda_byte_length,          GREATEST(5, LENGTH(a.agenda_items) / 2, NULL) AS effective_length   FROM agendas a   WHERE a.agenda_items IS NOT NULL), ranked_agendas AS (  SELECT aa.*, m.name AS meeting_name,          RANK() OVER (PARTITION BY m.department_id ORDER BY aa.effective_length DESC) AS dept_rank   FROM agenda_analysis aa   INNER JOIN meetings m ON aa.meeting_id = m.meeting_id) SELECT ra.meeting_name, ra.agenda_items, ra.agenda_byte_length, ra.effective_length, ra.dept_rank FROM ranked_agendas ra WHERE ra.dept_rank <= 2 ORDER BY ra.dept_rank, ra.meeting_name"
+  },
+  {
+    "db": "nba_game_statistics_and_team_performance_analysis",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 8,
+    "sql": "SELECT \"p\".\"player_name\", \"p\".\"age\", LPAD(TO_CHAR(\"p\".\"player_number\"), 3, '0') AS \"padded_number\" FROM \"players\" \"p\" WHERE \"p\".\"team_id\" = 1 AND \"p\".\"age\" > 25 ORDER BY \"p\".\"player_draft_year\""
+  },
+  {
+    "db": "nba_game_statistics_and_team_performance_analysis",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 38,
+    "sql": "SELECT \"r\".\"role_name\", TRUNC(CAST(\"g\".\"game_date\" AS DATE), 'MM') AS \"game_month\", COUNT(DISTINCT \"g\".\"game_id\") AS \"games_count\", DECODE(\"r\".\"can_view_player_stats\", 1, 'Yes', 'No') AS \"can_view_players\", LEAST(CAST(\"r\".\"can_edit_game_stats\" AS NUMBER(10)), CAST(\"r\".\"can_edit_player_stats\" AS NUMBER(10))) AS \"min_edit_permission\" FROM \"user_roles\" \"r\" CROSS JOIN \"games\" \"g\" WHERE \"g\".\"game_status\" = 'Final' AND \"r\".\"can_view_game_stats\" = 1 GROUP BY \"r\".\"role_name\", TRUNC(CAST(\"g\".\"game_date\" AS DATE), 'MM'), \"r\".\"can_view_player_stats\", \"r\".\"can_edit_game_stats\", \"r\".\"can_edit_player_stats\" HAVING COUNT(DISTINCT \"g\".\"game_id\") > 1 ORDER BY \"r\".\"role_name\", \"game_month\""
+  },
+  {
+    "db": "news_article_management_system",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 5,
+    "sql": "SELECT `category_name`, DATE_FORMAT(`created_at`, '%Y-01-01') AS `year_start` FROM `categories` WHERE `is_active` = 1"
+  },
+  {
+    "db": "news_article_management_system",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 12,
+    "sql": "SELECT c.article_id, COUNT(*) AS comment_count, SUM(IF(c.likes > 5, 1, 0)) AS popular_comments, DATEDIFF(CURDATE(), MAX(c.comment_date)) AS days_since_last_comment FROM comments c WHERE c.is_deleted = 0 GROUP BY c.article_id HAVING comment_count > 1 ORDER BY popular_comments DESC"
+  },
+  {
+    "db": "presidential_election_polling_data",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 4,
+    "sql": "SELECT p.poll_id, p.sample_size, p.margin_of_error FROM (SELECT poll_id, sample_size, margin_of_error FROM polls WHERE sample_size > 1000) AS p WHERE p.margin_of_error < 3.0"
+  },
+  {
+    "db": "presidential_election_polling_data",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 38,
+    "sql": "WITH rating_analysis AS (SELECT r.rating_id, r.poll_id, r.user_id, r.rating, r.post_date, r.rating_status, p.clinton, p.trump, p.sample_size, p.margin_of_error, pt.poll_type_name, u.user_name, u.role, REGEXP_INSTR(u.email, '@', 1, 1, 0) AS at_position, LENGTH(u.email) AS email_length FROM poll_ratings r INNER JOIN polls p ON r.poll_id = p.poll_id INNER JOIN poll_types pt ON p.poll_type_id = pt.poll_type_id INNER JOIN users u ON r.user_id = u.user_id WHERE r.rating_status = 'Active' AND p.sample_size > 1000), ranked_ratings AS (SELECT ra.*, RANK() OVER (PARTITION BY ra.poll_type_name, DATE_FORMAT(STR_TO_DATE(ra.post_date, '%Y-%m-%d %H:%i:%s'), '%Y-%m') ORDER BY ra.rating DESC) AS type_month_rank, DENSE_RANK() OVER (PARTITION BY ra.role ORDER BY ra.rating DESC, ra.clinton DESC) AS role_rank, GREATEST(ra.rating, 3, NULL) AS adjusted_rating FROM rating_analysis ra), final_data AS (SELECT rr.rating_id, rr.poll_type_name, rr.user_name, rr.role, rr.rating, rr.adjusted_rating, rr.clinton, rr.trump, rr.clinton - rr.trump AS margin, rr.type_month_rank, rr.role_rank, STR_TO_DATE(rr.post_date, '%Y-%m-%d %H:%i:%s') AS post_date_timestamp FROM ranked_ratings rr WHERE rr.type_month_rank <= 3 AND rr.role_rank <= 5) SELECT fd.poll_type_name, fd.user_name, fd.role, fd.rating, fd.adjusted_rating, fd.margin, fd.post_date_timestamp, fd.post_date_timestamp + INTERVAL '3' DAY_SECOND AS adjusted_post_date, CASE WHEN fd.adjusted_rating IS NULL THEN 'Missing' ELSE 'Present' END AS rating_status_flag FROM final_data fd ORDER BY fd.poll_type_name, fd.type_month_rank, fd.rating DESC"
+  },
+  {
+    "db": "project_management_and_milestone_tracking_152856",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 5,
+    "sql": "SELECT DISTINCT role FROM users ORDER BY role ASC"
+  },
+  {
+    "db": "project_management_and_milestone_tracking_152856",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 10,
+    "sql": "SELECT p.project_name, u.user_name AS manager_name, DATEDIFF(NOW(), p.start_date) AS days_since_start FROM projects p INNER JOIN users u ON p.project_manager_id = u.user_id WHERE p.status IN ('active', 'planning') ORDER BY days_since_start DESC"
+  },
+  {
+    "db": "real_estate_and_urban_development_analysis",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 4,
+    "sql": "SELECT \"name\", \"region\", \"population\", \"area_sq_mi\" FROM \"neighborhoods\" WHERE \"population\" > 20000 AND \"area_sq_mi\" BETWEEN 1.0 AND 2.0 ORDER BY \"name\""
+  },
+  {
+    "db": "real_estate_and_urban_development_analysis",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 26,
+    "sql": "SELECT \"n\".\"name\" AS \"neighborhood\", \"z\".\"use_type\", \"z\".\"max_bldg_hgt\", RTRIM(\"z\".\"regulations\", '.') AS \"cleaned_regulations\", GROUPING_ID(\"n\".\"name\", \"z\".\"use_type\") AS \"grouping_level\" FROM \"neighborhoods\" \"n\" INNER JOIN \"zoning\" \"z\" ON \"n\".\"neighborhood_id\" = \"z\".\"neighborhood_id\" WHERE \"n\".\"public_transport_access\" > (SELECT AVG(\"n2\".\"public_transport_access\") FROM \"neighborhoods\" \"n2\") GROUP BY ROLLUP(\"n\".\"name\", \"z\".\"use_type\", \"z\".\"max_bldg_hgt\", \"z\".\"regulations\") HAVING GROUPING_ID(\"n\".\"name\", \"z\".\"use_type\") = 0 ORDER BY \"n\".\"name\""
+  },
+  {
+    "db": "reinforcement_learning_experiment_results_936627",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 14,
+    "sql": "SELECT u.user_id, u.email, o.human_obs, STRCMP(u.email, o.human_obs) AS edit_distance FROM users u INNER JOIN experiments e ON u.user_id = e.researcher_id INNER JOIN timesteps t ON e.experiment_id = t.experiment_id INNER JOIN observations o ON t.timestep_id = o.timestep_id WHERE e.experiment_id IN (SELECT experiment_id FROM experiments WHERE status = 'active') AND LENGTH(o.human_obs) > 10 ORDER BY edit_distance ASC"
+  },
+  {
+    "db": "reinforcement_learning_experiment_results_936627",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 25,
+    "sql": "SELECT e.experiment_name, DATE_FORMAT(e.start_date, '%W %M %d %Y') AS full_start_date, SUM(POWER(t.rewards, 2)) AS squared_reward_sum, CAST(SUM(t.rewards) AS SIGNED) AS total_reward_int, RANK() OVER (ORDER BY SUM(t.rewards) DESC) AS reward_rank FROM experiments e INNER JOIN timesteps t ON e.experiment_id = t.experiment_id GROUP BY e.experiment_id, e.experiment_name, e.start_date HAVING SUM(t.rewards) > -50 ORDER BY reward_rank"
+  },
+  {
+    "db": "religious_affiliation_trends_in_finland",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 17,
+    "sql": "SELECT \"u\".\"user_name\", \"u\".\"email\", \"r\".\"role_name\", \"ra\".\"access_date\" FROM \"users\" \"u\" INNER JOIN \"report_access\" \"ra\" ON \"u\".\"user_id\" = \"ra\".\"user_id\" INNER JOIN \"user_roles\" \"ur\" ON \"u\".\"user_id\" = \"ur\".\"user_id\" INNER JOIN \"roles\" \"r\" ON \"ur\".\"role_id\" = \"r\".\"role_id\" WHERE REGEXP_LIKE(\"u\".\"email\", '@evl\\.fi$', 'i') ORDER BY \"ra\".\"access_date\" DESC"
+  },
+  {
+    "db": "retail_location_management_and_analysis",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 8,
+    "sql": "SELECT l.location_id, l.name, c.category_name, IFNULL(l.address, 'N/A') AS address_or_na FROM locations l INNER JOIN categories c ON l.category_id = c.category_id WHERE l.state IN ('NY') ORDER BY l.name"
+  },
+  {
+    "db": "retail_location_management_and_analysis",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 32,
+    "sql": "WITH RECURSIVE date_series AS (SELECT MIN(p.start_date) AS dt FROM promotions p UNION ALL SELECT DATE_ADD(ds.dt, INTERVAL 1 DAY) FROM date_series ds WHERE ds.dt < (SELECT MAX(p.end_date) FROM promotions p)), promotion_days AS (SELECT ds.dt AS date, p.promotion_id, p.location_id, p.discount_percentage, p.promotion_details FROM date_series ds JOIN promotions p ON ds.dt BETWEEN p.start_date AND p.end_date), promo_sales AS (SELECT pd.location_id, pd.promotion_id, pd.discount_percentage, SUM(COALESCE(sd.total_sales, 0)) AS total_sales_on_promo_days, SUM(COALESCE(sd.total_transactions, 0)) AS total_txns_on_promo_days, CASE WHEN MAX(sd.total_transactions) > 0 THEN SUM(COALESCE(sd.total_sales, 0)) / SUM(COALESCE(sd.total_transactions, 0)) ELSE 0 END AS avg_sale_per_txn FROM promotion_days pd LEFT JOIN sales_data sd ON pd.location_id = sd.location_id AND DATE(pd.date) = DATE(sd.date) GROUP BY pd.location_id, pd.promotion_id, pd.discount_percentage), report_data AS (SELECT r.location_id, JSON_VALUE(r.content, '$.meta.author') AS report_author, JSON_VALUE(r.content, '$.meta.tags[0]') AS first_tag FROM reports r WHERE r.content LIKE '{%'), aggregated AS (SELECT ps.location_id, ps.promotion_id, ps.discount_percentage, ps.total_sales_on_promo_days, ps.total_txns_on_promo_days, ps.avg_sale_per_txn, BIT_AND(ps.discount_percentage) AS bitwise_discount_and, COALESCE(rd.report_author, _UTF8'No Author') AS report_author, COALESCE(rd.first_tag, _UTF8'No Tag') AS first_tag FROM promo_sales ps LEFT JOIN report_data rd ON ps.location_id = rd.location_id GROUP BY ps.location_id, ps.promotion_id, ps.discount_percentage, ps.total_sales_on_promo_days, ps.total_txns_on_promo_days, ps.avg_sale_per_txn, rd.report_author, rd.first_tag) SELECT a.location_id, a.promotion_id, a.discount_percentage, a.total_sales_on_promo_days, a.total_txns_on_promo_days, a.avg_sale_per_txn, a.bitwise_discount_and, a.report_author, a.first_tag FROM aggregated a ORDER BY a.total_sales_on_promo_days DESC"
+  },
+  {
+    "db": "retail_sales_and_environmental_data_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Medium",
+    "query_id": 8,
+    "sql": "SELECT gs.sale_date::date, COALESCE(sp.foot_traffic, 0) AS foot_traffic_filled FROM GENERATE_SERIES('2023-01-01'::date, '2023-01-31'::date, '1 day'::interval) AS gs(sale_date) LEFT JOIN store_performance sp ON gs.sale_date::date = sp.sale_date::date AND sp.store_nbr = 1 WHERE gs.sale_date::date IN (SELECT DISTINCT sd.sale_date::date FROM sales_data sd WHERE sd.store_nbr = 1) ORDER BY gs.sale_date::date"
+  },
+  {
+    "db": "retail_sales_and_environmental_data_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 42,
+    "sql": "WITH hours AS (  SELECT generate_series(0, 23) AS hour_of_day), sales_enriched AS (  SELECT sd.*,         CAST(SUBSTRING(sd.time_of_sale FROM '^[0-9]{2}') AS INTEGER) AS sale_hour,         LEAST(sd.quantity_sold, 50) AS capped_quantity  FROM sales_data sd  WHERE sd.return_flag = False), hourly_agg AS (  SELECT h.hour_of_day,         COUNT(se.transaction_id) AS transaction_count,         SUM(se.capped_quantity) AS total_capped_quantity,         AVG(se.sales) AS avg_sales,         COUNT(DISTINCT se.customer_id) AS unique_customers  FROM hours h  LEFT JOIN sales_enriched se ON se.sale_hour = h.hour_of_day  GROUP BY h.hour_of_day) SELECT ha.hour_of_day,        ha.transaction_count,        ha.total_capped_quantity,        ha.avg_sales,        ha.unique_customers,        CASE           WHEN ha.hour_of_day BETWEEN 6 AND 11 THEN 'Morning'          WHEN ha.hour_of_day BETWEEN 12 AND 17 THEN 'Afternoon'          ELSE 'Evening/Night'        END AS time_of_day FROM hourly_agg ha WHERE ha.hour_of_day % 2 = 0 ORDER BY ha.hour_of_day"
+  },
+  {
+    "db": "sales_order_management_and_inventory_tracking_983164",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 2,
+    "sql": "SELECT o.order_id, SUM(oi.quantity_ordered * oi.unit_price) AS total_revenue, IFNULL(SUM(oi.quantity_ordered * oi.unit_price) / NULLIF(SUM(oi.quantity_ordered), 0), 0) AS avg_price_per_unit FROM orders o JOIN order_items oi ON o.order_id = oi.order_id GROUP BY o.order_id"
+  },
+  {
+    "db": "sales_order_management_and_inventory_tracking_983164",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 35,
+    "sql": "WITH customer_analysis AS (  SELECT c.customer_id, c.customer_name,          COUNT(DISTINCT o.order_id) AS total_orders,          TRUNCATE(AVG(o.order_quantity), 2) AS avg_order_quantity,          LOG(COUNT(DISTINCT o.order_id) + 1) AS log_order_count,          GREATEST(SUM(o.order_quantity), (           SELECT AVG(o2.order_quantity) FROM orders o2 WHERE o2.customer_id = c.customer_id         ), NULL) AS max_order_qty   FROM customers c   LEFT JOIN orders o ON c.customer_id = o.customer_id   GROUP BY c.customer_id, c.customer_name), ranked_customers AS (  SELECT ca.*,          RANK() OVER (ORDER BY ca.total_orders DESC) AS customer_rank,          IF(ca.total_orders > 0, ca.total_orders, 0) AS active_order_count   FROM customer_analysis ca) SELECT customer_name, total_orders,        TRUNCATE(avg_order_quantity, 2) AS avg_quantity,        TRUNCATE(log_order_count, 4) AS log_orders,        SUM(IF(max_order_qty IS NULL, 1, 0)) AS null_max_count FROM ranked_customers WHERE customer_rank <= 10 GROUP BY customer_name, total_orders, avg_order_quantity, log_orders ORDER BY total_orders DESC"
+  },
+  {
+    "db": "sensor_device_specifications_and_measurement_parameters",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 8,
+    "sql": "SELECT \"d\".\"device_id\", \"p\".\"parameter_name\", \"p\".\"symbol\", TO_CHAR(TO_DATE(\"v\".\"release_date\", 'YYYY-MM-DD HH24:MI:SS'), 'YYYY-MM') AS \"version_release_month\", NVL(\"p\".\"accuracy\", 0.1) AS \"effective_accuracy\" FROM \"devices\" \"d\" INNER JOIN \"parameters\" \"p\" ON \"d\".\"device_id\" = \"p\".\"device_id\" LEFT JOIN \"versions\" \"v\" ON \"d\".\"device_id\" = \"v\".\"device_id\" WHERE NVL(\"p\".\"accuracy\", 0.1) > 0.05 AND \"p\".\"type_id\" IS NOT NULL ORDER BY \"p\".\"accuracy\" DESC NULLS LAST"
+  },
+  {
+    "db": "sensor_device_specifications_and_measurement_parameters",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 31,
+    "sql": "SELECT \"dt\".\"type_name\", COUNT(\"m\".\"measurement_id\") AS \"measurement_count\", ROUND(VARIANCE(\"m\".\"value\"), 2) AS \"value_variance\", ROUND(AVG(\"m\".\"value\"), 2) AS \"avg_value\", DECODE(SIGN(VARIANCE(\"m\".\"value\") - 100), 1, 'high_variance', -1, 'low_variance', 'medium_variance') AS \"stability_category\" FROM \"device_types\" \"dt\" INNER JOIN \"devices\" \"d\" ON \"dt\".\"type_id\" = \"d\".\"type_id\" INNER JOIN \"measurements\" \"m\" ON \"d\".\"device_id\" = \"m\".\"device_id\" GROUP BY \"dt\".\"type_name\" HAVING COUNT(\"m\".\"measurement_id\") > 0 ORDER BY \"value_variance\" DESC"
+  },
+  {
+    "db": "simulated_time_series_data_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 38,
+    "sql": "WITH extreme_sims AS (SELECT s.simulation_id, s.name, s.total_runtime, LOG(s.total_runtime) AS log_runtime, TO_CHAR(s.created_at, 'Month YYYY') AS creation_month FROM simulations s WHERE s.total_runtime IS NOT NULL AND s.total_runtime > 1000), top_sims AS (SELECT es.simulation_id, es.name, es.total_runtime, es.log_runtime, es.creation_month, 'Top' AS category FROM extreme_sims es WHERE es.total_runtime > (SELECT AVG(total_runtime) * 1.5 FROM simulations WHERE total_runtime IS NOT NULL)), bottom_sims AS (SELECT es.simulation_id, es.name, es.total_runtime, es.log_runtime, es.creation_month, 'Bottom' AS category FROM extreme_sims es WHERE es.total_runtime < (SELECT AVG(total_runtime) * 0.5 FROM simulations WHERE total_runtime IS NOT NULL)) SELECT ts.simulation_id, ts.name, ts.total_runtime, ts.log_runtime, ts.creation_month, ts.category FROM top_sims ts UNION ALL SELECT bs.simulation_id, bs.name, bs.total_runtime, bs.log_runtime, bs.creation_month, bs.category FROM bottom_sims bs ORDER BY total_runtime DESC"
+  },
+  {
+    "db": "simulated_time_series_data_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 40,
+    "sql": "WITH months AS (\n  SELECT gs::DATE AS month_start,\n         TO_CHAR(gs, 'Month YYYY') AS month_label,\n         TO_CHAR(gs, 'Day, DD Month YYYY') AS full_date\n  FROM generate_series(\n    DATE_TRUNC('year', CURRENT_DATE)::DATE,\n    (DATE_TRUNC('year', CURRENT_DATE) + INTERVAL '11 months')::DATE,\n    INTERVAL '1 month'\n  ) AS gs\n),\nsimulation_completions AS (\n  SELECT DATE_TRUNC('month', s.end_time)::DATE AS completion_month,\n         COUNT(*) AS total_completions,\n         COUNT(*) FILTER (WHERE s.status = 'completed') AS successful_completions,\n         AVG(s.total_runtime) FILTER (WHERE s.status = 'completed') AS avg_runtime\n  FROM simulations s\n  WHERE s.end_time IS NOT NULL\n  GROUP BY completion_month\n)\nSELECT m.month_label,\n       COALESCE(sc.total_completions, 0) AS total_completions,\n       COALESCE(sc.successful_completions, 0) AS successful_completions,\n       COALESCE(sc.avg_runtime, 0)::DOUBLE PRECISION AS avg_runtime,\n       m.full_date\nFROM months m\nLEFT JOIN simulation_completions sc ON sc.completion_month = m.month_start\nORDER BY m.month_start"
+  },
+  {
+    "db": "social_media_interaction_tracking",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 3,
+    "sql": "SELECT account_status, BIT_OR(user_id) AS user_id_bit_or FROM users WHERE account_status = 'active' GROUP BY account_status"
+  },
+  {
+    "db": "social_media_interaction_tracking",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 35,
+    "sql": "WITH user_followers AS ( SELECT uf.followed_id AS user_id, COUNT(*) AS follower_count, LOG(COUNT(*) + 1) AS log_followers FROM user_follows uf GROUP BY uf.followed_id ), content_interactions AS ( SELECT ci.content_id, COUNT(*) AS interaction_count, LOG(COUNT(*) + 1) AS log_interactions, BIT_OR(ci.interaction_type_id) AS interaction_type_bits FROM content_interactions ci GROUP BY ci.content_id ), user_content AS ( SELECT c.user_id, SUM(ci.interaction_count) AS total_interactions, SUM(ci.log_interactions) AS sum_log_interactions, BIT_OR(ci.interaction_type_bits) AS all_interaction_bits FROM content c LEFT JOIN content_interactions ci ON c.content_id = ci.content_id GROUP BY c.user_id ), user_stats AS ( SELECT u.user_id, u.username, u.join_date, COALESCE(uf.follower_count, 0) AS follower_count, COALESCE(uf.log_followers, 0) AS log_followers, COALESCE(uc.total_interactions, 0) AS total_interactions, COALESCE(uc.sum_log_interactions, 0) AS sum_log_interactions, COALESCE(uc.all_interaction_bits, 0) AS all_interaction_bits, CASE WHEN COALESCE(uf.follower_count, 0) >= 0 AND COALESCE(uf.follower_count, 0) < (SELECT MAX(follower_count) FROM user_followers) * 0.2 THEN 1 WHEN COALESCE(uf.follower_count, 0) >= (SELECT MAX(follower_count) FROM user_followers) * 0.2 AND COALESCE(uf.follower_count, 0) < (SELECT MAX(follower_count) FROM user_followers) * 0.4 THEN 2 WHEN COALESCE(uf.follower_count, 0) >= (SELECT MAX(follower_count) FROM user_followers) * 0.4 AND COALESCE(uf.follower_count, 0) < (SELECT MAX(follower_count) FROM user_followers) * 0.6 THEN 3 WHEN COALESCE(uf.follower_count, 0) >= (SELECT MAX(follower_count) FROM user_followers) * 0.6 AND COALESCE(uf.follower_count, 0) < (SELECT MAX(follower_count) FROM user_followers) * 0.8 THEN 4 ELSE 5 END AS follower_bucket, DATE_FORMAT(u.join_date, '%W, %M %d, %Y %h:%i %p') AS formatted_join_date FROM users u LEFT JOIN user_followers uf ON u.user_id = uf.user_id LEFT JOIN user_content uc ON u.user_id = uc.user_id WHERE u.account_status = 'active' ), ranked_stats AS ( SELECT us.*, RANK() OVER (PARTITION BY us.follower_bucket ORDER BY us.total_interactions DESC) AS interaction_rank, RANK() OVER (ORDER BY us.log_followers DESC) AS follower_rank FROM user_stats us ) SELECT rs.username, rs.formatted_join_date, rs.follower_count, rs.total_interactions, rs.log_followers, rs.sum_log_interactions, rs.all_interaction_bits, rs.follower_bucket, rs.interaction_rank, rs.follower_rank FROM ranked_stats rs WHERE rs.interaction_rank <= 3 OR rs.follower_rank <= 5 ORDER BY rs.follower_bucket, rs.interaction_rank"
+  },
+  {
+    "db": "software_dependency_analysis_and_management",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 4,
+    "sql": "SELECT \"user_name\", \"email\" FROM \"users\" WHERE \"role\" = 'developer' AND \"user_id\" IN (SELECT \"user_id\" FROM \"access_logs\" WHERE \"access_date\" > SYSDATE - 1000)"
+  },
+  {
+    "db": "software_dependency_analysis_and_management",
+    "dialect": "Oracle",
+    "difficulty": "Extra",
+    "query_id": 37,
+    "sql": "WITH \"dependency_chain\" (\"parent_package_id\", \"child_package_id\", \"dependency_id\", \"depth\", \"path\") AS (\n  SELECT \"d\".\"parent_package_id\", \"d\".\"child_package_id\", \"d\".\"dependency_id\", 1 AS \"depth\",\n         CAST(\"d\".\"parent_package_id\" AS VARCHAR2(4000)) || '->' || CAST(\"d\".\"child_package_id\" AS VARCHAR2(4000)) AS \"path\"\n  FROM \"dependencies\" \"d\"\n  WHERE \"d\".\"is_optional\" = 0\n  UNION ALL\n  SELECT \"d\".\"parent_package_id\", \"d\".\"child_package_id\", \"d\".\"dependency_id\", \"dc\".\"depth\" + 1,\n         \"dc\".\"path\" || '->' || CAST(\"d\".\"child_package_id\" AS VARCHAR2(4000))\n  FROM \"dependencies\" \"d\"\n  INNER JOIN \"dependency_chain\" \"dc\" ON \"d\".\"parent_package_id\" = \"dc\".\"child_package_id\"\n  WHERE \"dc\".\"depth\" < 10 AND INSTR(\"dc\".\"path\", CAST(\"d\".\"child_package_id\" AS VARCHAR2(4000))) = 0\n),\n\"package_metrics\" AS (\n  SELECT \"p\".\"package_id\", \"p\".\"package_name\", \"p\".\"heaviness_score\",\n         LN(\"p\".\"heaviness_score\") AS \"natural_log_heaviness\",\n         GREATEST(\"p\".\"heaviness_score\",\n                  (SELECT AVG(\"p2\".\"heaviness_score\") FROM \"packages\" \"p2\" WHERE \"p2\".\"package_id\" IN\n                    (SELECT \"child_package_id\" FROM \"dependencies\" WHERE \"parent_package_id\" = \"p\".\"package_id\")),\n                  NULL) AS \"effective_heaviness\",\n         TO_CHAR(\"p\".\"last_updated\", 'YYYY-MM-DD HH24:MI:SS') AS \"last_updated_formatted\"\n  FROM \"packages\" \"p\"\n  WHERE \"p\".\"heaviness_score\" > 0\n)\nSELECT \"pm\".\"package_name\",\n       ROUND(\"pm\".\"natural_log_heaviness\", 4) AS \"log_heaviness\",\n       ROUND(\"pm\".\"effective_heaviness\", 2) AS \"effective_heaviness\",\n       \"pm\".\"last_updated_formatted\",\n       (SELECT COUNT(DISTINCT \"dc\".\"child_package_id\") FROM \"dependency_chain\" \"dc\" WHERE \"dc\".\"parent_package_id\" = \"pm\".\"package_id\") AS \"transitive_dependencies\"\nFROM \"package_metrics\" \"pm\"\nORDER BY \"pm\".\"natural_log_heaviness\" DESC NULLS LAST"
+  },
+  {
+    "db": "software_release_and_issue_tracking",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 3,
+    "sql": "SELECT release_name, deadline, deadline + INTERVAL '10:30' MINUTE_SECOND AS extended_deadline FROM releases WHERE status = 'released'"
+  },
+  {
+    "db": "software_release_and_issue_tracking",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 17,
+    "sql": "SELECT u.username, u.email FROM users u WHERE SOUNDEX(SUBSTRING_INDEX(u.email, '@', -1)) = SOUNDEX('cloudsync.com') ORDER BY u.username"
+  },
+  {
+    "db": "software_testing_and_quality_assurance_management",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 1,
+    "sql": "SELECT \"user_id\", \"user_name\", \"email\", NVL(\"phone_number\", 'N/A') AS \"phone_number\" FROM \"users\" WHERE \"status\" = 'active' ORDER BY \"created_date\""
+  },
+  {
+    "db": "sports_performance_tracking_and_analysis_196315",
+    "dialect": "MySQL",
+    "difficulty": "Hard",
+    "query_id": 29,
+    "sql": "SELECT p.player_id, p.first_name, p.last_name, CAST(SUBSTRING(p.dob, 1, 4) AS UNSIGNED) AS birth_year, SUM(ds.tackles) AS total_tackles, SUM(ds.sacks) AS total_sacks, RANK() OVER (ORDER BY SUM(ds.tackles) DESC) AS tackle_rank FROM players p INNER JOIN defensive_stats ds ON p.player_id = ds.player_id GROUP BY p.player_id, p.first_name, p.last_name, p.dob HAVING SUM(ds.tackles) > 10 ORDER BY total_tackles DESC"
+  },
+  {
+    "db": "sports_performance_tracking_and_analysis_196315",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 40,
+    "sql": "WITH player_stats AS (\n  SELECT p.player_id, p.first_name, p.last_name,\n         p.jersey_number,\n         BIT_XOR(rs.touchdowns) AS xor_td,\n         SUM(rs.yards) AS total_rush_yards,\n         AVG(rs.average) AS avg_yards_per_carry,\n         LPAD(p.jersey_number, 3, '0') AS formatted_jersey\n  FROM players p\n  INNER JOIN rushing_stats rs ON p.player_id = rs.player_id\n  GROUP BY p.player_id, p.first_name, p.last_name, p.jersey_number\n),\nranked AS (\n  SELECT ps.*, t.team_name,\n         RANK() OVER (PARTITION BY t.team_id ORDER BY ps.total_rush_yards DESC) AS team_rank,\n         CASE \n           WHEN ps.xor_td = 0 THEN 'no_td'\n           WHEN ps.xor_td = 1 THEN 'one_td'\n           WHEN ps.xor_td = 2 THEN 'two_td'\n           ELSE 'multi_td'\n         END AS td_category\n  FROM player_stats ps\n  INNER JOIN players p2 ON ps.player_id = p2.player_id\n  INNER JOIN teams t ON p2.team_id = t.team_id\n)\nSELECT team_name, formatted_jersey, first_name, last_name,\n       total_rush_yards, avg_yards_per_carry,\n       xor_td, td_category,\n       team_rank\nFROM ranked\nWHERE team_rank <= 5\nORDER BY team_name, team_rank"
+  },
+  {
+    "db": "statistics_and_category_analysis",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 2,
+    "sql": "SELECT \"username\", TO_CHAR(\"created_at\", 'HH') AS \"creation_hour\" FROM \"users\" WHERE \"is_active\" = 1"
+  },
+  {
+    "db": "statistics_and_category_analysis",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 18,
+    "sql": "SELECT \"cs\".\"category_id\", \"c\".\"category_name\", MAX(CASE WHEN \"cs\".\"significance\" <= 0.01 THEN 1 ELSE 0 END) AS \"has_highly_significant\" FROM \"category_statistics\" \"cs\" INNER JOIN \"categories\" \"c\" ON \"cs\".\"category_id\" = \"c\".\"category_id\" GROUP BY \"cs\".\"category_id\", \"c\".\"category_name\" HAVING MAX(CASE WHEN \"cs\".\"significance\" <= 0.01 THEN 1 ELSE 0 END) = 1"
+  },
+  {
+    "db": "stock_market_data_analysis_and_tracking",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 9,
+    "sql": "SELECT DISTINCT \"s\".\"ticker\", \"s\".\"name\" FROM \"stocks\" \"s\" WHERE \"s\".\"stock_id\" IN (SELECT \"ar\".\"stock_id\" FROM \"analyst_ratings\" \"ar\" WHERE DECODE(\"ar\".\"rating\", 'BUY', 1, 0) = 1) AND \"s\".\"stock_id\" IN (SELECT \"sp\".\"stock_id\" FROM \"stock_prices\" \"sp\" WHERE \"sp\".\"volume\" > 100000)"
+  },
+  {
+    "db": "stock_market_data_analysis_and_tracking",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 23,
+    "sql": "SELECT \"u\".\"username\", \"u\".\"role\", \"p\".\"portfolio_value\", \"avg_by_role\" FROM \"users\" \"u\" INNER JOIN (SELECT \"user_id\", SUM(\"quantity\" * \"purchase_price\") AS \"portfolio_value\" FROM \"portfolios\" GROUP BY \"user_id\") \"p\" ON \"u\".\"user_id\" = \"p\".\"user_id\" INNER JOIN LATERAL (SELECT AVG(\"p2\".\"portfolio_value\") AS \"avg_by_role\" FROM (SELECT \"u2\".\"role\", SUM(\"p3\".\"quantity\" * \"p3\".\"purchase_price\") AS \"portfolio_value\" FROM \"users\" \"u2\" INNER JOIN \"portfolios\" \"p3\" ON \"u2\".\"user_id\" = \"p3\".\"user_id\" GROUP BY \"u2\".\"role\") \"p2\" WHERE \"p2\".\"role\" = \"u\".\"role\") ON 1=1 WHERE \"p\".\"portfolio_value\" > \"avg_by_role\" ORDER BY \"p\".\"portfolio_value\" DESC"
+  },
+  {
+    "db": "suicide_statistics_and_demographic_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 1,
+    "sql": "SELECT COUNT(*) AS total_entries, AVG(COALESCE(suicides_no, 0)) AS avg_suicides FROM suicide_data WHERE year = 3"
+  },
+  {
+    "db": "suicide_statistics_and_demographic_analysis",
+    "dialect": "PostgreSQL",
+    "difficulty": "Easy",
+    "query_id": 4,
+    "sql": "SELECT access_type, COUNT(*) AS successful_count, AVG(access_duration) AS avg_duration FROM access_logs WHERE is_successful = true GROUP BY access_type"
+  },
+  {
+    "db": "traffic_incident_and_crime_data_management",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 2,
+    "sql": "SELECT _KOI8R'Hello' AS greeting"
+  },
+  {
+    "db": "traffic_incident_and_crime_data_management",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 5,
+    "sql": "SELECT incident_id, victim_age, incident_type FROM incidents WHERE victim_age > 18"
+  },
+  {
+    "db": "traffic_incident_and_weather_data_management",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 5,
+    "sql": "SELECT incident_id, start_time, severity FROM incidents WHERE STR_TO_DATE(start_time, '%Y-%m-%d') >= STR_TO_DATE('2023-01-01', '%Y-%m-%d')"
+  },
+  {
+    "db": "traffic_incident_and_weather_data_management",
+    "dialect": "MySQL",
+    "difficulty": "Extra",
+    "query_id": 35,
+    "sql": "WITH RECURSIVE user_hierarchy AS (\n  SELECT u.user_id, u.username, u.role, u.manager_id, 1 AS level,\n         CAST(u.username AS CHAR(255)) AS path,\n         CAST('ROOT' AS CHAR(255)) AS node_type\n  FROM users u\n  WHERE u.manager_id IS NULL\n  UNION ALL\n  SELECT u.user_id, u.username, u.role, u.manager_id, uh.level + 1,\n         CONCAT(uh.path, ' -> ', u.username),\n         CAST(IF(u.role IS NOT NULL, 'CHILD', 'UNKNOWN') AS CHAR(255))\n  FROM users u\n  INNER JOIN user_hierarchy uh ON u.manager_id = uh.user_id\n)\nSELECT uh.user_id, uh.username, uh.role, uh.level, uh.path,\n       REGEXP_REPLACE(uh.path, '\\\\b(\\\\w+)\\\\b', '[\\\\1]', 1, 0) AS bracketed_path,\n       uh.node_type\nFROM user_hierarchy uh\nORDER BY uh.path"
+  },
+  {
+    "db": "university_rankings_and_performance_metrics_337949",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 2,
+    "sql": "SELECT COUNT(*) AS \"university_count\" FROM \"universities\" WHERE NVL(\"established_year\", 0) < 1900"
+  },
+  {
+    "db": "university_rankings_and_performance_metrics_337949",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 34,
+    "sql": "WITH high_intl_universities AS (SELECT u.\"university_id\", u.\"university_name\", u.\"established_year\", r.\"ranking_id\", r.\"score_scaled\", ir.\"irn_score\", isr.\"isr_score\" FROM \"universities\" u INNER JOIN \"rankings\" r ON u.\"university_id\" = r.\"university_id\" INNER JOIN \"international_research_network\" ir ON r.\"ranking_id\" = ir.\"ranking_id\" INNER JOIN \"international_student_ratio\" isr ON r.\"ranking_id\" = isr.\"ranking_id\" WHERE ir.\"irn_score\" > 90 AND isr.\"isr_score\" > 80), score_subsets AS (SELECT POWERMULTISET(CAST(COLLECT(\"score_scaled\") AS SYS.ODCINUMBERLIST)) AS \"score_subsets\" FROM \"rankings\" WHERE \"score_scaled\" > 85 GROUP BY \"university_id\") SELECT u.\"university_name\", u.\"established_year\", CASE WHEN MOD(u.\"established_year\", 2) = 0 THEN 'Even year' ELSE 'Odd year' END AS \"year_parity\", NVL((SELECT AVG(\"score_scaled\") FROM \"rankings\" r2 WHERE r2.\"university_id\" = u.\"university_id\"), 0) AS \"avg_score\" FROM \"universities\" u WHERE EXISTS (SELECT 1 FROM \"rankings\" r3 WHERE r3.\"university_id\" = u.\"university_id\" AND r3.\"score_scaled\" > 90) AND u.\"established_year\" > 1800 ORDER BY u.\"established_year\" DESC"
+  },
+  {
+    "db": "university_study_abroad_program_management_and_timeline",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 8,
+    "sql": "SELECT \"pt\".\"milestone\", \"pt\".\"due_date\", \"pt\".\"completed_date\", NVL2(\"pt\".\"completed_date\", 'Completed', 'Not Completed') AS completion_status FROM \"program_timeline\" \"pt\" WHERE \"pt\".\"completed_date\" IS NOT NULL AND \"pt\".\"completed_date\" <= \"pt\".\"due_date\" + INTERVAL '30' DAY ORDER BY \"pt\".\"due_date\""
+  },
+  {
+    "db": "university_study_abroad_program_management_and_timeline",
+    "dialect": "Oracle",
+    "difficulty": "Medium",
+    "query_id": 13,
+    "sql": "SELECT \"d\".\"document_name\", DECODE(\"d\".\"document_type\", 'proposal', 'Proposal Document', 'waiver', 'Waiver Form', 'permit', 'Permit', 'Other') AS \"type_label\", \"d\".\"created_at\" FROM \"documents\" \"d\" WHERE \"d\".\"program_id\" IN (SELECT \"p\".\"program_id\" FROM \"programs\" \"p\" WHERE \"p\".\"max_students\" >= 20) ORDER BY \"d\".\"created_at\" DESC"
+  },
+  {
+    "db": "video_game_character_stats_and_mechanics",
+    "dialect": "Oracle",
+    "difficulty": "Easy",
+    "query_id": 8,
+    "sql": "SELECT \"attack_type_id\", ROUND(AVG(\"damage_dealt\"), 2) AS \"avg_damage\" FROM \"damage_metrics\" GROUP BY \"attack_type_id\" ORDER BY \"avg_damage\" DESC"
+  },
+  {
+    "db": "video_game_character_stats_and_mechanics",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 27,
+    "sql": "SELECT \"c\".\"character_name\", LENGTH(\"c\".\"character_name\") AS \"name_len\", CEIL(SUM(\"dm\".\"damage_dealt\")) AS \"total_damage\" FROM \"characters\" \"c\" INNER JOIN \"damage_metrics\" \"dm\" ON \"c\".\"character_id\" = \"dm\".\"character_id\" GROUP BY \"c\".\"character_name\", \"c\".\"character_id\" HAVING LENGTH(\"c\".\"character_name\") > (SELECT AVG(LENGTH(\"c2\".\"character_name\")) FROM \"characters\" \"c2\") ORDER BY \"total_damage\" DESC"
+  },
+  {
+    "db": "visual_novel_and_game_release_information",
+    "dialect": "MySQL",
+    "difficulty": "Easy",
+    "query_id": 3,
+    "sql": "SELECT g.game_id, g.title, g.popularity FROM games g WHERE g.popularity IN (45.2, 88.0, 95.5)"
+  },
+  {
+    "db": "voter_demographics_and_election_preferences",
+    "dialect": "Oracle",
+    "difficulty": "Hard",
+    "query_id": 10,
+    "sql": "SELECT \"q\".\"questionnaire_id\",        TO_CHAR(\"q\".\"questionnaire_date\", 'YYYY-MM-DD HH24:MI:SS') AS \"formatted_date\",        NEXT_DAY(\"q\".\"questionnaire_date\", 'SUNDAY') AS \"next_sunday\",        MOD(\"q\".\"questionnaire_id\", 3) AS \"id_mod_3\" FROM \"questionnaires\" \"q\" WHERE \"q\".\"questionnaire_date\" >= DATE '2023-01-15'   AND \"q\".\"questionnaire_date\" <= DATE '2023-03-05' ORDER BY \"q\".\"questionnaire_date\""
+  },
+  {
+    "db": "weather_data_collection_and_analysis_23219",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 6,
+    "sql": "SELECT YEAR(ws.installation_date) AS install_year, ws.station_name, SUM(wd.precipitation) AS total_precipitation FROM weather_stations ws INNER JOIN weather_data wd ON ws.station_id = wd.station_id WHERE ws.active_status = 1 GROUP BY install_year, ws.station_id, ws.station_name HAVING total_precipitation > 0 ORDER BY install_year, total_precipitation DESC"
+  },
+  {
+    "db": "weather_data_collection_and_analysis_23219",
+    "dialect": "MySQL",
+    "difficulty": "Medium",
+    "query_id": 26,
+    "sql": "SELECT s.station_name, YEAR(a.alert_date) AS alert_year, COUNT(a.alert_id) AS active_alerts, AVG(DATEDIFF(a.expiry_date, a.alert_date)) AS avg_duration_days FROM weather_stations s INNER JOIN alerts a ON s.station_id = a.station_id WHERE a.alert_status = 'Active' GROUP BY s.station_id, s.station_name, alert_year HAVING COUNT(a.alert_id) >= 1 ORDER BY avg_duration_days DESC"
+  },
+  {
+    "db": "web_hosting_and_domain_management",
+    "dialect": "PostgreSQL",
+    "difficulty": "Hard",
+    "query_id": 18,
+    "sql": "SELECT p.plan_name, pt.type_name, pr.avg_rating, p.cost, p.metadata->>'limits' AS resource_limits, TO_CHAR(INTERVAL '1 second' * p.cost, 'HH24:MI:SS') AS cost_as_time FROM plans p INNER JOIN plan_types pt ON p.type_id = pt.type_id INNER JOIN (SELECT plan_id, AVG(rating) AS avg_rating, RANK() OVER (PARTITION BY plan_id ORDER BY AVG(rating) DESC) AS rnk FROM plan_reviews GROUP BY plan_id) pr ON p.plan_id = pr.plan_id WHERE pr.avg_rating > (SELECT AVG(rating) FROM plan_reviews) AND p.cost > 10.0 ORDER BY p.cost DESC NULLS LAST"
+  },
+  {
+    "db": "web_hosting_and_domain_management",
+    "dialect": "PostgreSQL",
+    "difficulty": "Extra",
+    "query_id": 31,
+    "sql": "WITH provider_stats AS (  SELECT h.provider_id, h.provider_name,          GREATEST(hpr.rating, (SELECT AVG(rating) FROM hosting_provider_ratings WHERE provider_id = h.provider_id), NULL) AS effective_rating,          (hpr.rating_count / 10)::INTEGER AS rating_tier,          TO_CHAR(hpr.updated_at, 'DDD') AS day_of_year   FROM hosting_providers h   INNER JOIN hosting_provider_ratings hpr ON h.provider_id = hpr.provider_id), avg_coupon_discount AS (  SELECT provider_id, AVG(discount) AS avg_discount   FROM coupons   GROUP BY provider_id), final_stats AS (  SELECT ps.provider_id, ps.provider_name, ps.effective_rating,          ps.rating_tier, ps.day_of_year,          COALESCE(acd.avg_discount, 0) AS avg_coupon_discount   FROM provider_stats ps   LEFT JOIN avg_coupon_discount acd ON ps.provider_id = acd.provider_id) SELECT fs.*,        CASE WHEN fs.effective_rating IS NULL THEN 'Null Rating'             WHEN fs.effective_rating > 4.5 THEN 'Excellent'             ELSE 'Average'        END AS rating_category FROM final_stats fs ORDER BY fs.effective_rating DESC NULLS LAST"
+  }
+]
