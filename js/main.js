@@ -15,6 +15,32 @@ const devData = [
         overall: { es: 0.952, em: 0.881 }
     },
     {
+        method: "GLM-5.3-Flash",
+        thinking: true,
+        directions: {
+            "mysql_pg":     { es: 0.980, em: 0.937 },
+            "pg_mysql":     { es: 0.990, em: 0.935 },
+            "mysql_oracle": { es: 0.898, em: 0.830 },
+            "oracle_mysql": { es: 0.974, em: 0.903 },
+            "pg_oracle":    { es: 0.915, em: 0.848 },
+            "oracle_pg":    { es: 0.969, em: 0.892 }
+        },
+        overall: { es: 0.952, em: 0.890 }
+    },
+    {
+        method: "Qwen3.8-Flash",
+        thinking: true,
+        directions: {
+            "mysql_pg":     { es: 0.966, em: 0.883 },
+            "pg_mysql":     { es: 0.991, em: 0.894 },
+            "mysql_oracle": { es: 0.895, em: 0.779 },
+            "oracle_mysql": { es: 0.974, em: 0.884 },
+            "pg_oracle":    { es: 0.889, em: 0.814 },
+            "oracle_pg":    { es: 0.971, em: 0.902 }
+        },
+        overall: { es: 0.945, em: 0.855 }
+    },
+    {
         method: "DeepSeek-V4-Pro",
         thinking: true,
         directions: {
